@@ -2,7 +2,7 @@
 
 **SecureDev AI** is a local-first security analysis project designed to inspect a software repository using security scanning tools and a locally hosted language model.
 
-> **Project status:** Baseline / development snapshot. OSV Scanner, Gitleaks, Semgrep, the local Semgrep rules, and Ollama have been installed and tested individually. Their complete integration into `src/detection_agent.py` is still in progress. Do not assume every setup step below is already automated by the agent.
+> **Project status:** Baseline / development snapshot. OSV Scanner, Gitleaks, Semgrep, the local Semgrep rules, and Ollama have been installed and tested individually. Their complete integration into `src/detection_agent.py` is still in progress. Do not assume every setup step below is already automated by the agent. The Remediation Agent (`src/remediation_agent.py`) is implemented in suggest-only mode: it gives solutions for the Detection Agent's findings and never modifies project files.
 
 ## 1. Project goals
 
@@ -12,13 +12,13 @@ SecureDev AI aims to help developers:
 - Detect exposed secrets such as API keys and tokens.
 - Find selected insecure coding patterns in Python and Java.
 - Present findings with evidence.
-- Suggest remediation steps with human approval.
+- Suggest remediation steps; the developer decides which changes to make.
 - Re-scan the repository to verify whether issues were fixed.
 
 ### Planned agent workflow
 
 1. **Detection Agent** – runs security scanners and structures their findings.
-2. **Remediation Agent** – explains issues and proposes fixes. A developer should approve changes before they are applied.
+2. **Remediation Agent** – reads the Detection Agent report and suggests a solution for each finding. It does not modify files; the developer reviews the suggestions and makes the changes.
 3. **Verification Agent** – re-runs checks and reports fixed, unresolved, or inconclusive findings.
 4. **Orchestrator** – coordinates the agents and passes results between them.
 
@@ -44,7 +44,8 @@ The project uses the following important directories and files:
 SecureDevAI/
 │
 ├── src/
-│   └── detection_agent.py
+│   ├── detection_agent.py
+│   └── remediation_agent.py
 │
 ├── rules/
 │   ├── python-security.json
@@ -352,12 +353,101 @@ semgrep scan --config .\rules\securedev-security.json --json .\test-project
 Use the project's virtual environment Python executable:
 
 ```powershell
-.\.ve_SecureDev\Scripts\python.exe -m py_compile .\src\detection_agent.py
+.\.ve_SecureDev\Scripts\python.exe -m py_compile .\src\detection_agent.py .\src\remediation_agent.py
 ```
 
-This checks Python syntax without running the agent or calling the LLM.
+This checks Python syntax without running the agents or calling the LLM.
 
 The Detection Agent entry point and full run command may change during integration. Check the latest source code and project instructions before running the complete pipeline.
+
+Run all commands from the repository root (not from inside `src`).
+
+### 12.1 Agent 1 – Detection Agent
+
+```powershell
+.\.ve_SecureDev\Scripts\python.exe .\src\detection_agent.py .\test-project
+```
+
+Saves `reports\detection-report-<date>-<time>.json`. Agent 2 needs this report.
+
+### 12.2 Agent 2 – Remediation Agent
+
+```powershell
+.\.ve_SecureDev\Scripts\python.exe .\src\remediation_agent.py
+```
+
+Optional arguments:
+
+| Argument | Purpose |
+|---|---|
+| `--report <path>` | Use a specific detection report instead of the newest one in `reports\` |
+| `--target <folder>` | Project folder to read code from (default: the target recorded in the report) |
+| `--no-ai` | Skip the Ollama explanation step |
+
+**What Agent 2 does**
+
+1. Loads the newest Detection Agent report (`reports\detection-report-*.json`).
+2. Groups related findings (for example, several advisories for the same package become one solution).
+3. Builds a solution for each finding using deterministic Python rules:
+
+   | Finding | Suggested solution |
+   |---|---|
+   | Weak hash (MD5 / SHA-1) in Python or Java | Replace with SHA-256; for passwords use Argon2, bcrypt, scrypt or PBKDF2 |
+   | Hard-coded secret in Python or Java | Read it from an environment variable; rotate the credential and remove it from Git history |
+   | Vulnerable dependency in `requirements.txt` or `pom.xml` | Upgrade to the lowest version that fixes all reported advisories (taken from the OSV scanner data) |
+   | Anything else | Manual review steps |
+
+4. Sends a compact, secret-free summary of the solutions to the local Ollama model, which explains why each fix matters, its risks, and a recommendation (`recommended`, `review_first` or `manual_fix`).
+5. Prints each solution in the terminal and saves a JSON report.
+
+**Safety rules**
+
+- Agent 2 is **suggest-only**: it never modifies project files.
+- Suggested code changes come from fixed rules, not from the LLM. The LLM only explains them.
+- Secret values are never printed, sent to the LLM or written to reports; they appear as `<REDACTED>`.
+
+**Output**
+
+Report file: `reports\remediation-report-<date>-<time>.json` (UTF-8 JSON). Main fields:
+
+| Field | Content |
+|---|---|
+| `summary` | Number of solutions, how many include a suggested code change, `files_modified: 0` |
+| `proposals` | One entry per solution (`FIX-1`, `FIX-2`, ...): finding IDs, file, strategy, suggested diff, manual steps, notes, AI guidance |
+| `ai_summary` | Overall explanation from the model |
+| `limitations` | Known limits of the analysis |
+
+Terminal output (shortened):
+
+```text
+=== SecureDev AI | Agent 2: Remediation ===
+Target          : ...\test-project
+Detection report: ...\reports\detection-report-....json
+This agent suggests solutions; it does not modify project files.
+
+[REMEDIATION] 5 proposals (5 with an automatic change).
+[AI] Guidance received for 5 proposals.
+
+============================================================
+FIX-1  [replace_weak_hash]
+Findings : SEMGREP-1
+File     : demo.py
+Proposal : Replace the weak hash algorithm (MD5/SHA-1) with SHA-256.
+AI why   : ...
+AI risks : ...
+AI says  : review_first
+
+--- a/demo.py
++++ b/demo.py
+-... hashlib.md5(...) ...
++... hashlib.sha256(...) ...
+  - manual step ...
+
+[REPORT] Saved to: ...\reports\remediation-report-....json
+[DONE] Agent 2 finished. No project files were modified.
+```
+
+In the diff, `-` lines show the current code and `+` lines show the suggested code.
 
 ## 13. Important Git and security practices
 
@@ -447,7 +537,7 @@ Avoid the YAML rule files from earlier experiments. The JSON rule configuration 
 | Qwen model download and test | Completed |
 | OSV offline database download | Completed for PyPI and Maven |
 | Scanner integration into Detection Agent | In progress |
-| Remediation Agent | Planned / in progress |
+| Remediation Agent | Implemented (suggest-only) and tested on `test-project` |
 | Verification Agent | Planned / in progress |
 | Full multi-agent workflow | Not yet complete |
 
