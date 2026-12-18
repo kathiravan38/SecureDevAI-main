@@ -1,0 +1,32 @@
+﻿# Python virtual environment
+.ve_SecureDev/
+.venv/
+venv/
+
+# Python cache
+__pycache__/
+*.py[cod]
+
+# Secrets and environment variables
+.env
+.env.*
+!.env.example
+
+# Offline vulnerability databases
+osv-databases/
+
+# Generated scanner reports
+reports/
+
+# Downloaded scanner executables
+Tools/*.exe
+
+# Logs and temporary files
+*.log
+*.tmp
+
+# IDE and operating system files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

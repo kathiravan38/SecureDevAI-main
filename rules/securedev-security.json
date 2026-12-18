@@ -1,0 +1,31 @@
+{
+  "rules": [
+    {
+      "id": "python-md5-test",
+      "languages": [
+        "python"
+      ],
+      "severity": "WARNING",
+      "message": "MD5 usage detected. Avoid MD5 for security-sensitive hashing.",
+      "pattern": "hashlib.md5(...)"
+    },
+    {
+      "id": "java-md5-weak-digest",
+      "languages": [
+        "java"
+      ],
+      "severity": "ERROR",
+      "message": "MD5 is not suitable for security-sensitive hashing.",
+      "pattern": "MessageDigest.getInstance(\"MD5\")"
+    },
+    {
+      "id": "java-sha1-weak-digest",
+      "languages": [
+        "java"
+      ],
+      "severity": "ERROR",
+      "message": "SHA-1 is not suitable for security-sensitive hashing.",
+      "pattern": "MessageDigest.getInstance(\"SHA-1\")"
+    }
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "rules": [
+    {
+      "id": "python-md5-test",
+      "languages": [
+        "python"
+      ],
+      "severity": "WARNING",
+      "message": "MD5 usage detected. Avoid MD5 for security-sensitive hashing.",
+      "pattern": "hashlib.md5(...)"
+    }
+  ]
+}
