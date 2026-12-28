@@ -2,7 +2,9 @@
 
 **SecureDev AI** is a local-first security analysis project designed to inspect a software repository using security scanning tools and a locally hosted language model.
 
-> **Project status:** Baseline / development snapshot. OSV Scanner, Gitleaks, Semgrep, the local Semgrep rules, and Ollama have been installed and tested individually. Their complete integration into `src/detection_agent.py` is still in progress. Do not assume every setup step below is already automated by the agent. The Remediation Agent (`src/remediation_agent.py`) is implemented in suggest-only mode: it gives solutions for the Detection Agent's findings and never modifies project files.
+> **Project status:** All three agents work together, from the command line (`src/run_pipeline.py`) or in the web page (`frontend/`). No agent modifies the scanned project: they detect problems, suggest solutions and verify them.
+
+**Already set up?** Go to [12. Run the project](#12-run-the-project).
 
 ## 1. Project goals
 
@@ -15,14 +17,25 @@ SecureDev AI aims to help developers:
 - Suggest remediation steps; the developer decides which changes to make.
 - Re-scan the repository to verify whether issues were fixed.
 
-### Planned agent workflow
+### Agent workflow
 
-1. **Detection Agent** – runs security scanners and structures their findings.
-2. **Remediation Agent** – reads the Detection Agent report and suggests a solution for each finding. It does not modify files; the developer reviews the suggestions and makes the changes.
-3. **Verification Agent** – re-runs checks and reports fixed, unresolved, or inconclusive findings.
-4. **Orchestrator** – coordinates the agents and passes results between them.
+1. **Agent 1 – Detection** runs the security scanners and structures their findings.
+2. **Agent 2 – Remediation** reads Agent 1's report and suggests a solution for each finding.
+3. **Agent 3 – Verification** reads both reports and the source code. It checks that each problem really exists, and tests each solution on a temporary copy.
+4. **Feedback loop** – if Agent 3 notices anything wrong, it sends its notes to Agent 1. Agent 1 corrects its report, Agent 2 writes new solutions, and Agent 3 checks again (at most 3 rounds).
+5. **Final report** – the user gets Agent 3's report. Problems without a correct automatic solution are marked `manual_review`.
 
-The project is intended to use one local Ollama model sequentially rather than loading a separate model for each agent.
+```text
+Project folder (read only)
+      |
+      v
+   Agent 1  ----->  Agent 2  ----->  Agent 3  ----->  Final report
+      ^                                 |
+      +------ notes, if anything -------+
+              is wrong (max. 3 rounds)
+```
+
+The project uses one local Ollama model sequentially rather than loading a separate model for each agent.
 
 ## 2. Technology stack
 
@@ -35,6 +48,7 @@ The project is intended to use one local Ollama model sequentially rather than l
 | Local LLM runtime | Ollama | Runs the language model locally |
 | LLM | `qwen3:4b-instruct-2507-q4_K_M` | Used for local AI analysis |
 | Local rules | Semgrep JSON rules | Project-specific Python and Java checks |
+| Web page | React, Vite, Express (Node.js) | Runs the agents and shows findings, solutions and verdicts |
 
 ## 3. Repository layout
 
@@ -45,7 +59,15 @@ SecureDevAI/
 │
 ├── src/
 │   ├── detection_agent.py
-│   └── remediation_agent.py
+│   ├── remediation_agent.py
+│   ├── verification_agent.py
+│   └── run_pipeline.py          # Runs all three agents
+│
+├── frontend/
+│   ├── server/                  # Starts the Python agents
+│   ├── shared/                  # Shared types and sample data
+│   ├── src/                     # Web page
+│   └── README.md
 │
 ├── rules/
 │   ├── python-security.json
@@ -69,12 +91,14 @@ SecureDevAI/
 │   ├── demo.py
 │   └── java-demo/
 │
+├── requirements.txt         # Python packages
+├── setup.ps1                # Sets up everything on a new PC
 ├── reports/                 # Generated reports; do not commit real secrets
 ├── .ve_SecureDev/           # Local Python virtual environment; do not commit
 └── README.md
 ```
 
-Some folders, generated reports, and files may only exist on a developer's local machine. The repository may evolve as the agents are integrated.
+Some folders, generated reports, and files may only exist on a developer's local machine.
 
 ## 4. Requirements
 
@@ -82,7 +106,8 @@ For the Windows setup described in this guide:
 
 - Windows 10 or Windows 11, 64-bit.
 - Git.
-- Python 3.11 (Python 3.10+ may work with the selected tools, but this project has been developed with Python 3.11.4).
+- Python 3.10 or later (tested with Python 3.13).
+- Node.js 20.11 or later (only for the web page).
 - Internet connection for initial installation and downloading the model / vulnerability databases.
 - Enough free disk space for Python packages, scanner binaries, the Ollama runtime, the model, and local vulnerability databases.
 - Ollama model performance depends on the computer's RAM and CPU/GPU. A 4B quantized model is used in this project to keep local resource use relatively modest.
@@ -100,29 +125,49 @@ Replace `<YOUR-GITHUB-USERNAME>` with the GitHub account that owns the repositor
 
 If the repository has a different name or URL, use that URL instead.
 
+### 5.1 Automatic setup (recommended)
+
+On a new PC, open PowerShell in the project folder and run:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\setup.ps1
+```
+
+If Python, Node.js or Ollama is missing, the script prints the `winget` commands to install them. Run those, open a **new** PowerShell window, start the Ollama app, and run the script again. It then installs everything else:
+
+| What | Where it goes |
+|---|---|
+| Python packages from `requirements.txt` (including Semgrep) | `.ve_SecureDev\` |
+| OSV-Scanner 2.8.0 and Gitleaks 8.30.1, checked against the official release | `Tools\` |
+| OSV databases for PyPI and Maven | `osv-databases\` |
+| Web page packages | `frontend\node_modules\` |
+| AI model (about 2.5 GB) | Managed by Ollama |
+
+You can run the script again at any time; it skips what is already there. Options:
+
+- `-NoAI` – do not require Ollama or download the model.
+- `-UpdateDatabases` – download the newest vulnerability databases.
+
+When it finishes, go to [12. Run the project](#12-run-the-project). Sections 6 to 9 explain the same setup by hand.
+
+If you copy the project folder from another PC instead of cloning it, leave out `.ve_SecureDev` and `frontend\node_modules`; the script creates them again.
+
 ## 6. Install Python and create the virtual environment
 
 Check Python and Git:
 
 ```powershell
-py -3.11 --version
+python --version
 git --version
 ```
 
 Create a project-local virtual environment:
 
 ```powershell
-py -3.11 -m venv .ve_SecureDev
+python -m venv .ve_SecureDev
 ```
 
-Install the Python packages currently used / tested during development:
-
-```powershell
-.\.ve_SecureDev\Scripts\python.exe -m pip install --upgrade pip
-.\.ve_SecureDev\Scripts\python.exe -m pip install httpx pydantic pytest
-```
-
-If the project later includes a `requirements.txt`, prefer installing from that file:
+Install the Python packages, including Semgrep:
 
 ```powershell
 .\.ve_SecureDev\Scripts\python.exe -m pip install -r requirements.txt
@@ -136,19 +181,19 @@ If the project later includes a `requirements.txt`, prefer installing from that 
 
 OSV-Scanner checks project dependencies against known vulnerability information from the OSV database.
 
-Install using WinGet:
+Download the Windows x64 executable from the official [OSV-Scanner releases](https://github.com/google/osv-scanner/releases) page and save it with exactly this name, because the agents look for it there:
 
-```powershell
-winget install Google.OSVScanner
+```text
+SecureDevAI\Tools\osv-scanner_windows_amd64.exe
 ```
 
 Check installation:
 
 ```powershell
-osv-scanner --version
+.\Tools\osv-scanner_windows_amd64.exe --version
 ```
 
-If WinGet is unavailable, download the Windows x64 executable from the official [OSV-Scanner releases](https://github.com/google/osv-scanner/releases) page. Place it in the project's `Tools` folder and use the executable path in commands.
+For the manual commands in section 11 you can also install it with `winget install Google.OSVScanner`. The agents do not use that copy.
 
 ### 7.2 Gitleaks
 
@@ -170,10 +215,16 @@ Check installation:
 
 Semgrep performs static analysis and checks source code against rules.
 
-Install it using the Python 3.11 installation:
+Semgrep is included in `requirements.txt`. The pipeline and the web page find it in the virtual environment automatically. To run `semgrep` or a single agent by hand, activate the environment first, so that `semgrep` is found:
 
 ```powershell
-py -3.11 -m pip install semgrep
+.\.ve_SecureDev\Scripts\Activate.ps1
+```
+
+If PowerShell blocks the script, allow it for this window only and try again:
+
+```powershell
+Set-ExecutionPolicy -Scope Process Bypass
 ```
 
 Check installation:
@@ -181,8 +232,6 @@ Check installation:
 ```powershell
 semgrep --version
 ```
-
-If the `semgrep` command is not found, locate the Python Scripts directory and add it to the user's PATH, or invoke the executable using its full path.
 
 **Important:** This project uses local JSON rules. Do not replace them with `--config auto` when running in an offline or network-restricted environment, because remote rule configuration may require internet access.
 
@@ -278,7 +327,7 @@ osv-databases/
 
 The database files are external data and are not part of the Git source code. Download them separately on each new machine. Refresh them periodically to obtain newer advisories.
 
-**Current integration note:** The local database has been downloaded and tested as a setup resource. Passing the database path and offline flags from `detection_agent.py` is still pending. Until that integration is completed, do not assume the Detection Agent automatically uses these local database files.
+Agent 1 and Agent 3 use these local database files automatically (`--offline`). The environment variable above is needed only when you run OSV-Scanner manually.
 
 See the official [OSV-Scanner offline mode documentation](https://google.github.io/osv-scanner/usage/offline-mode/).
 
@@ -348,19 +397,43 @@ A non-zero exit code can mean that Gitleaks found a secret-like value. Review th
 semgrep scan --config .\rules\securedev-security.json --json .\test-project
 ```
 
-## 12. Run the Python code
+## 12. Run the project
 
-Use the project's virtual environment Python executable:
+The commands below use the project's virtual environment. If the packages are installed in your normal Python instead, use `python` in place of `.\.ve_SecureDev\Scripts\python.exe`. Start the Ollama app first if you want AI explanations.
+
+**Web page** – install the packages once (`setup.ps1` already does this):
 
 ```powershell
-.\.ve_SecureDev\Scripts\python.exe -m py_compile .\src\detection_agent.py .\src\remediation_agent.py
+cd frontend
+npm install
 ```
 
-This checks Python syntax without running the agents or calling the LLM.
+Then start it and open http://localhost:5173:
 
-The Detection Agent entry point and full run command may change during integration. Check the latest source code and project instructions before running the complete pipeline.
+```powershell
+npm run dev
+```
 
-Run all commands from the repository root (not from inside `src`).
+See [12.5](#125-web-page) for how to use it.
+
+**Command line** – run all three agents from the repository root:
+
+```powershell
+.\.ve_SecureDev\Scripts\python.exe .\src\run_pipeline.py .\test-project
+```
+
+Replace `.\test-project` with the folder you want to check. Add `--no-ai` to skip AI in Agents 2 and 3. The reports are saved in `reports\`; Agent 3's `verification-report-...json` is the final one.
+
+### How long it takes
+
+| Run on `test-project` | Time |
+|---|---|
+| Without AI | About 30 seconds |
+| With AI, on a CPU | About 13 minutes |
+
+Nearly all of the time is the language model, not the scanners. More findings and more feedback rounds take longer; a supported graphics card is usually much faster. The verdicts are the same without AI, because they come from the scanners and fixed rules. Agent 1 has no `--no-ai` option, so also close Ollama for the fastest run.
+
+The sections below describe each agent, which can also be run separately from the repository root. Activate the virtual environment first (section 7.3).
 
 ### 12.1 Agent 1 – Detection Agent
 
@@ -368,7 +441,7 @@ Run all commands from the repository root (not from inside `src`).
 .\.ve_SecureDev\Scripts\python.exe .\src\detection_agent.py .\test-project
 ```
 
-Saves `reports\detection-report-<date>-<time>.json`. Agent 2 needs this report.
+Saves `reports\detection-report-<date>-<time>.json`. Agent 2 needs this report. The `--feedback` option is used automatically by Agent 3 to have a report corrected.
 
 ### 12.2 Agent 2 – Remediation Agent
 
@@ -383,6 +456,7 @@ Optional arguments:
 | `--report <path>` | Use a specific detection report instead of the newest one in `reports\` |
 | `--target <folder>` | Project folder to read code from (default: the target recorded in the report) |
 | `--no-ai` | Skip the Ollama explanation step |
+| `--feedback <path>` | Rework solutions rejected by Agent 3 (used automatically in the loop) |
 
 **What Agent 2 does**
 
@@ -449,6 +523,55 @@ AI says  : review_first
 
 In the diff, `-` lines show the current code and `+` lines show the suggested code.
 
+### 12.3 Agent 3 – Verification Agent
+
+```powershell
+.\.ve_SecureDev\Scripts\python.exe .\src\verification_agent.py
+```
+
+Uses the newest Agent 1 report and the Agent 2 report made from it. Options: `--report`, `--remediation`, `--target`, `--no-ai`.
+
+1. Scans the project again and confirms each Agent 1 finding; lists findings missing from the report.
+2. Applies Agent 2's changes to a **temporary copy**, never to the project, and scans the copy.
+3. If anything is wrong, sends its notes back to Agent 1 with `--feedback`. Agent 1 removes wrong findings, adds missed ones and saves a new report; Agent 2 writes new solutions from it; Agent 3 checks again (up to 3 rounds). Problems without a correct automatic change end as `manual_review`.
+4. Saves `reports\verification-report-<date>-<time>.json`.
+
+| Check | Possible results |
+|---|---|
+| Agent 1 finding | `confirmed`, `not_confirmed`, `not_checked` (scanner failed) |
+| Agent 2 solution | `correct`, `manual_review` (no correct automatic change), `missing`, `not_needed` |
+
+Verdicts come from the scanners and fixed rules. The LLM only writes the summary. `correct` does not prove that the application still works, so run its tests.
+
+The report's main fields:
+
+| Field | Content |
+|---|---|
+| `summary` | Number of results per verdict, feedback rounds, `files_modified: 0` |
+| `results` | One entry per finding: Agent 1 check, Agent 2 check, rejected solutions, verified diff, manual steps |
+| `removed_findings` / `new_findings` | Findings that Agent 3 disproved, or that were missed or created by a solution |
+| `feedback_rounds` | What was sent back in each round, and the new reports |
+| `ai_summary` | Short explanation from the model; it cannot change a verdict |
+
+### 12.4 Pipeline
+
+`src/run_pipeline.py` runs Agent 1, Agent 2 and Agent 3 in order and stops with a message if an agent saves no report. If Agent 1 finds nothing, Agent 2 is skipped and Agent 3 still checks the project.
+
+### 12.5 Web page
+
+1. Click **Scan repository** and choose a folder, or paste its path and click **Scan this path**.
+2. Follow the agents in the timeline. Keep the page open; closing it stops the scan.
+3. Click a finding to see the solution and Agent 3's verdict.
+4. **Approve fix** is available only for solutions that Agent 3 marked as correct. It records your decision; it does not change the scanned project. **Request change** records a note.
+5. **Export** saves the findings, verdicts and your decisions.
+
+Options, set in the same PowerShell window before `npm run dev`:
+
+| Option | Purpose |
+|---|---|
+| `$env:NO_AI="1"` | Skip AI in Agents 2 and 3 |
+| `$env:SAMPLE="1"` | Show sample data without running the agents |
+
 ## 13. Important Git and security practices
 
 Before pushing changes to GitHub:
@@ -467,9 +590,9 @@ Useful commands:
 
 ```powershell
 git status
-git add README.md src rules
+git add README.md requirements.txt setup.ps1 src rules frontend
 git diff --cached
-git commit -m "Add SecureDev AI baseline and setup documentation"
+git commit -m "Describe your change"
 git push
 ```
 
@@ -479,17 +602,11 @@ Only stage the folders and files that you have reviewed. If `Tools/` is intentio
 
 ### `python` or `py` is not recognized
 
-Install Python 3.11 and enable the option to add Python to PATH. Open a new PowerShell window and check `py -3.11 --version`.
+Install Python and enable the option to add Python to PATH. Open a new PowerShell window and check `python --version`.
 
 ### `semgrep` is not recognized
 
-Try:
-
-```powershell
-py -3.11 -m pip show semgrep
-```
-
-If installed, add the Python 3.11 `Scripts` directory to PATH or call `semgrep.exe` using its full path.
+Activate the virtual environment as described in section 7.3. If Semgrep is not installed there, install `requirements.txt` again (section 6).
 
 ### `ollama` is not recognized
 
@@ -505,15 +622,19 @@ ollama list
 
 Then confirm that the local service responds at `http://localhost:11434`.
 
-### OSV offline scan cannot find a database
+### OSV-Scanner did not complete
 
-Check the environment variable:
+- If the project has no dependency file such as `requirements.txt` or `pom.xml`, OSV-Scanner has nothing to check and is reported as not completed. The other scanners still run.
+- Otherwise, check the expected `osv-databases\osv-scalibr\<ecosystem>\all.zip` structure and confirm that the ZIP files were downloaded completely.
+- For manual scans, also check `$env:OSV_SCANNER_LOCAL_DB_CACHE_DIRECTORY`.
 
-```powershell
-$env:OSV_SCANNER_LOCAL_DB_CACHE_DIRECTORY
-```
+### Web page problems
 
-Check the expected `osv-scalibr\<ecosystem>\all.zip` structure and confirm that the ZIP files were downloaded completely.
+| Message or problem | What to do |
+|---|---|
+| "The backend is not running" | Run `npm run dev` again in the `frontend` folder |
+| "A scan is still running" | Wait for it, or refresh the page to stop it |
+| The folder window does not appear | Check the taskbar, or paste the folder path |
 
 ### Semgrep cannot load rules
 
@@ -536,10 +657,19 @@ Avoid the YAML rule files from earlier experiments. The JSON rule configuration 
 | Ollama installation | Completed |
 | Qwen model download and test | Completed |
 | OSV offline database download | Completed for PyPI and Maven |
-| Scanner integration into Detection Agent | In progress |
+| Detection Agent | Implemented; runs all three scanners with the offline OSV databases |
 | Remediation Agent | Implemented (suggest-only) and tested on `test-project` |
-| Verification Agent | Planned / in progress |
-| Full multi-agent workflow | Not yet complete |
+| Verification Agent | Implemented and tested on `test-project` |
+| Feedback loop (Agent 3 → 1 → 2 → 3) | Implemented, at most 3 rounds |
+| Full pipeline | `src/run_pipeline.py`, tested with and without AI |
+| Web page | Runs all three agents; tested without AI |
+
+### Known limits
+
+- Semgrep uses three demonstration rules (MD5 and SHA-1), so other insecure or malicious code is not detected yet.
+- `correct` means that the scanners no longer report the problem on a changed copy. It does not prove that the application still works.
+- Syntax of a suggested change is checked for Python files only.
+- Run one scan at a time; scans share the `reports\scanner-raw` folder.
 
 ## 16. Official references
 

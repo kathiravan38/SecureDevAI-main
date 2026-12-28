@@ -17,6 +17,7 @@ Usage:
     python src/remediation_agent.py
     python src/remediation_agent.py --report reports/detection-report-XXXX.json
     python src/remediation_agent.py --no-ai              # skip Ollama
+    python src/remediation_agent.py --feedback FILE      # rework (used by Agent 3)
 """
 
 import argparse
@@ -618,6 +619,7 @@ def build_dependency_proposal(
     file_path: Path | None,
     target: Path,
     fixes: dict,
+    minimum_version: str | None = None,
 ) -> dict:
     package = findings[0].get("package") or "unknown package"
     installed = findings[0].get("installed_version") or "unknown"
@@ -646,6 +648,10 @@ def build_dependency_proposal(
     ]
 
     new_version, unknown = choose_fixed_version(findings, fixes)
+    if minimum_version and (
+        not new_version or version_key(minimum_version) > version_key(new_version)
+    ):
+        new_version = minimum_version
     proposal["proposed_version"] = new_version
 
     if unknown:
@@ -683,14 +689,41 @@ def build_dependency_proposal(
     return proposal
 
 
-# ---------- 4.4 Build all proposals ----------
+# ---------- 4.4 Feedback from Agent 3 ----------
+
+def withdraw_rejected_change(proposal: dict, items: list[dict]) -> None:
+    """
+    Record Agent 3's feedback on a proposal. The rejected automatic change is
+    withdrawn, unless Agent 3 supplied a version that the proposal now uses.
+    """
+    reasons = list(dict.fromkeys(item["reason"] for item in items))
+    proposal["feedback"] = reasons
+
+    if items[-1].get("minimum_version"):  # the latest feedback decides
+        proposal["notes"].append(
+            "Reworked after verification: " + " ".join(reasons)
+        )
+        return
+
+    proposal["automated"] = False
+    proposal["edits"] = []
+    proposal["diff"] = None
+    proposal["notes"].append(
+        "The automatic change was withdrawn after verification: "
+        + " ".join(reasons)
+    )
+
+
+# ---------- 4.5 Build all proposals ----------
 
 def build_proposals(
     findings: list[dict],
     scanner_evidence: list[dict],
     target: Path,
+    feedback: list[dict] | None = None,
 ) -> list[dict]:
     fixes = load_osv_fix_versions(scanner_evidence)
+    feedback = feedback or []
 
     dependency_groups: dict = {}
     secret_groups: dict = {}
@@ -735,9 +768,25 @@ def build_proposals(
 
     for group in dependency_groups.values():
         file_path = resolve_target_file(group[0].get("source_file"), target)
+        ids = {f["finding_id"] for f in group}
+        versions = [
+            item["minimum_version"] for item in feedback
+            if item["finding_id"] in ids and item.get("minimum_version")
+        ]
         proposals.append(
-            build_dependency_proposal(group, file_path, target, fixes)
+            build_dependency_proposal(
+                group, file_path, target, fixes,
+                max(versions, key=version_key, default=None),
+            )
         )
+
+    for proposal in proposals:
+        items = [
+            item for item in feedback
+            if item["finding_id"] in proposal["finding_ids"]
+        ]
+        if items:
+            withdraw_rejected_change(proposal, items)
 
     for index, proposal in enumerate(proposals, start=1):
         proposal["proposal_id"] = f"FIX-{index}"
@@ -1021,6 +1070,10 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
         action="store_true",
         help="Skip the Ollama explanation step.",
     )
+    parser.add_argument(
+        "--feedback",
+        help="JSON file from Agent 3 listing rejected solutions to rework.",
+    )
     return parser.parse_args(argv)
 
 
@@ -1060,12 +1113,26 @@ def main(argv: list[str] | None = None) -> int:
         print("\n[DONE] The detection report contains no findings to remediate.")
         return 0
 
+    scanner_evidence = detection.get("scanner_evidence", [])
+    feedback = []
+    if args.feedback:
+        try:
+            data = load_json(Path(args.feedback))
+            feedback = data["feedback"]
+            # Agent 1's raw OSV file may belong to a newer scan by now.
+            scanner_evidence = data.get("scanner_evidence") or scanner_evidence
+        except (OSError, ValueError, KeyError, TypeError) as exc:
+            print(f"[ERROR] Cannot read the feedback file: {exc}")
+            return 2
+        print(f"[REMEDIATION] Reworking {len(feedback)} item(s) rejected by Agent 3.")
+
     # Stage 1: Deterministic fix proposals
     print(f"\n[REMEDIATION] Building proposals for {len(findings)} findings...")
     proposals = build_proposals(
         findings,
-        detection.get("scanner_evidence", []),
+        scanner_evidence,
         target,
+        feedback,
     )
     print(
         f"[REMEDIATION] {len(proposals)} proposals "
