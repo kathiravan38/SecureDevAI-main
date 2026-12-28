@@ -114,7 +114,7 @@ export default function App() {
                         {f.check.rejected.map((r, i) => <p key={i}>Earlier solution rejected: {r}</p>)}
                         <p className={f.check.solution === 'correct' ? 'add' : 'Medium'}>{VERDICT[f.check.solution] ?? f.check.solution}: {f.check.reason}</p>
                       </>}
-                      <button className="primary" disabled={!checked || f.check?.solution !== 'correct' || status[f.id] === 'approved'} onClick={() => act(f.id, 'approved')}>Approve fix</button>{' '}
+                      <button className="primary" disabled={!checked || f.check?.solution !== 'correct' || status[f.id] === 'approved'} onClick={() => act(f.id, 'approved')}>Mark as approved</button>{' '}
                       <button disabled={!checked} onClick={() => setAsking(f.id)}>Request change</button>
                       {asking === f.id && (
                         <p><input placeholder="What should change?" value={note} onChange={(e) => setNote(e.target.value)} />

@@ -562,7 +562,7 @@ The report's main fields:
 1. Click **Scan repository** and choose a folder, or paste its path and click **Scan this path**.
 2. Follow the agents in the timeline. Keep the page open; closing it stops the scan.
 3. Click a finding to see the solution and Agent 3's verdict.
-4. **Approve fix** is available only for solutions that Agent 3 marked as correct. It records your decision; it does not change the scanned project. **Request change** records a note.
+4. **Mark as approved** is available only for solutions that Agent 3 marked as correct. It records your decision; it does not change the scanned project. **Request change** records a note.
 5. **Export** saves the findings, verdicts and your decisions.
 
 Options, set in the same PowerShell window before `npm run dev`:
