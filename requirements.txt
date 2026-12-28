@@ -1,0 +1,8 @@
+# Python packages for the SecureDev AI agents (tested with Python 3.13).
+# Install: python -m pip install -r requirements.txt
+#
+# pip cannot install the other tools (Ollama and its model, Node.js, OSV-Scanner,
+# Gitleaks, the OSV databases). setup.ps1 installs or checks all of them.
+
+httpx==0.28.1      # talks to the local Ollama model
+semgrep==1.190.0   # source code scanner used by Agent 1 and Agent 3

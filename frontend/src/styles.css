@@ -1,0 +1,23 @@
+:root{color-scheme:dark;--bg:#08090b;--card:#111318;--line:#282b33;--text:#f2f3f5;--mute:#9aa0aa;--red:#ff6b6b;--orange:#ff9f55;--yellow:#f4c95d;--green:#6fd08c}
+:root[data-theme=light]{color-scheme:light;--bg:#fafbfc;--card:#fff;--line:#dfe2e7;--text:#101216;--mute:#5d6470;--red:#c62828;--orange:#b85300;--yellow:#8a6500;--green:#1d7a3d}
+*{box-sizing:border-box}
+body{margin:0;font:15px/1.5 system-ui,"Segoe UI",sans-serif;color:var(--text);background-color:var(--bg);background-image:linear-gradient(color-mix(in srgb,var(--line) 35%,transparent) 1px,transparent 1px),linear-gradient(90deg,color-mix(in srgb,var(--line) 35%,transparent) 1px,transparent 1px);background-size:40px 40px}
+.wrap{max-width:1040px;margin:auto;padding:16px}
+nav{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--card)}
+.grow{flex:1}
+button,a,input{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:7px 12px;text-decoration:none}
+button{cursor:pointer}button:disabled{opacity:.4;cursor:not-allowed}
+.brand{border:0;font-weight:700}.primary{background:var(--text);color:var(--bg)}
+input{width:100%;margin-bottom:8px}
+h1{font-size:clamp(40px,9vw,72px);line-height:.98;letter-spacing:-.03em;text-transform:uppercase;margin:48px 0 16px}
+p,small{color:var(--mute)}small{display:block}
+.three,.stats,.cols{display:grid;gap:16px;margin-top:32px}
+.three{grid-template-columns:repeat(auto-fit,minmax(220px,1fr))}
+.stats{grid-template-columns:repeat(6,1fr);text-align:center}.stats b{display:block;font-size:34px}
+.cols{grid-template-columns:minmax(0,2fr) minmax(0,1fr);align-items:start}
+@media(max-width:700px){.cols{grid-template-columns:1fr}.stats{font-size:12px;gap:4px}}
+article,aside{background:var(--card);border:1px solid var(--line);border-radius:8px;margin-bottom:8px}
+aside{padding:14px}.row{width:100%;text-align:left;border:0}.body{padding:0 12px 12px}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;border:1px solid var(--line);border-radius:6px;padding:10px}
+.add{color:var(--green)}.del,.Critical,.error{color:var(--red)}.High{color:var(--orange)}.Medium{color:var(--yellow)}.Unrated{color:var(--mute)}
+.step{border-left:3px solid var(--line);padding:4px 10px;margin:12px 0}.step.running{border-color:var(--yellow)}.step.done{border-color:var(--green)}

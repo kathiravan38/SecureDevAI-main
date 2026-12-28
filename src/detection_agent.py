@@ -1,4 +1,5 @@
 ﻿
+import argparse
 import json
 import os
 import shutil
@@ -788,6 +789,7 @@ def save_report(
     scanner_results: list[dict],
     normalized_evidence: dict,
     analysis: dict,
+    extra: dict | None = None,
 ) -> Path:
     REPORT_DIR.mkdir(parents=True, exist_ok=True)
 
@@ -803,6 +805,7 @@ def save_report(
         "scanner_evidence": scanner_results,
         "normalized_evidence": normalized_evidence,
         "analysis": analysis,
+        **(extra or {}),
     }
 
     report_path.write_text(
@@ -814,15 +817,105 @@ def save_report(
 
 
 # ============================================================
-# 8. MAIN EXECUTION
+# 8. FEEDBACK FROM AGENT 3
+# ============================================================
+
+def revise_report(target: Path, feedback_path: Path) -> int:
+    """
+    Correct an earlier report using Agent 3's verification.
+
+    Findings that Agent 3 did not find in the source code are removed and
+    findings missing from the report are added. Finding IDs do not change.
+    Notes about solutions are passed on to Agent 2 in "feedback".
+    """
+    try:
+        data = load_json(feedback_path)
+        previous = load_json(Path(data["detection_report"]))
+        rejected = [item["finding"] for item in data["rejected_findings"]]
+        missed = data["missed_findings"]
+        solution_feedback = data["solution_feedback"]
+        new_evidence = data["scanner_evidence"]
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        print(f"[ERROR] Cannot read the feedback file: {exc}")
+        return 2
+
+    evidence = previous["normalized_evidence"]
+    findings = [f for f in evidence["findings"] if f not in rejected]
+    used_ids = {f["finding_id"] for f in evidence["findings"]}
+
+    for finding in missed:
+        finding = dict(finding)
+        base_id, number = finding["finding_id"], 2
+        while finding["finding_id"] in used_ids:
+            finding["finding_id"] = f"{base_id}-{number}"
+            number += 1
+        used_ids.add(finding["finding_id"])
+        findings.append(finding)
+
+    print(
+        f"[AGENT 1] Feedback from Agent 3: {len(rejected)} finding(s) removed, "
+        f"{len(missed)} added, {len(solution_feedback)} solution note(s) for Agent 2."
+    )
+
+    # Use Agent 3's newer scan where that scanner completed.
+    newer = {
+        item["scanner"]: item for item in new_evidence
+        if item["status"] == "completed"
+    }
+    scanner_results = [
+        newer.get(item["scanner"], item)
+        for item in previous["scanner_evidence"]
+    ]
+    normalized_evidence = {
+        "summary": {
+            **evidence["summary"],
+            "normalized_findings": len(findings),
+        },
+        "findings": findings,
+    }
+
+    analysis = previous["analysis"]
+    if rejected or missed:
+        try:
+            analysis = analyze_evidence(
+                target, scanner_results, normalized_evidence
+            )
+        except Exception as exc:
+            print(f"[WARNING] AI analysis failed: {exc}")
+            analysis = {"status": "failed", "error": str(exc)}
+
+    report_path = save_report(
+        target, scanner_results, normalized_evidence, analysis,
+        {
+            "revised_from": data["detection_report"],
+            "removed_findings": data["rejected_findings"],
+            "added_findings": len(missed),
+            "feedback": solution_feedback,
+        },
+    )
+    print(f"\n[REPORT] Saved to: {report_path}")
+    print("[DONE] Agent 1 revised its report. No project files were modified.")
+    return 0
+
+
+# ============================================================
+# 9. MAIN EXECUTION
 # ============================================================
 
 def main() -> int:
-    target = Path(
-        sys.argv[1]
-        if len(sys.argv) > 1
-        else str(ROOT / "test-project")
-    ).resolve()
+    parser = argparse.ArgumentParser(
+        description="SecureDev AI Agent 1: detect issues. Never modifies project files."
+    )
+    parser.add_argument(
+        "target", nargs="?", default=str(ROOT / "test-project"),
+        help="Project folder to scan.",
+    )
+    parser.add_argument(
+        "--feedback",
+        help="JSON file from Agent 3; corrects the earlier report it names.",
+    )
+    args = parser.parse_args()
+    target = Path(args.target).resolve()
 
     if not target.is_dir():
         print(f"[ERROR] Target directory does not exist: {target}")
@@ -831,6 +924,9 @@ def main() -> int:
     print("=== SecureDev AI | Agent 1: Detection ===")
     print(f"Target: {target}")
     print("This agent detects and reports issues; it does not fix files.")
+
+    if args.feedback:
+        return revise_report(target, Path(args.feedback))
 
     # Stage 1: Scanner execution
     scanner_results = collect_evidence(target)
