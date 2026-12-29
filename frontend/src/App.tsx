@@ -1,17 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { startScan, decide, pickFolder, useFolder as sendFolder, DEMO } from './api';
-import type { Finding, ScanEvent } from '../shared/demo';
+import { DETECTED, SEVERITIES, VERDICT, type Finding, type ScanEvent } from '../shared/demo';
 const AGENTS = [
   ['Detection', 'OSV-Scanner, Semgrep and Gitleaks find problems.'],
   ['Solution', 'Qwen3 on Ollama explains them and suggests fixes.'],
   ['Verification', 'Findings and fixes are checked on a copy before you approve them.'],
 ];
-const VERDICT: Record<string, string> = {
-  correct: 'Solution verified', manual_review: 'Needs manual review', missing: 'No solution', not_needed: 'No solution needed',
-};
-const DETECTED: Record<string, string> = {
-  confirmed: 'Problem confirmed in the source code', not_confirmed: 'Problem not found in the source code', not_checked: 'Problem could not be checked again',
-};
 const saved = () => { try { return localStorage.getItem('theme'); } catch { return null; } };
 export default function App() {
   const [theme, setTheme] = useState(saved() ?? 'dark');
@@ -70,7 +64,7 @@ export default function App() {
         <button onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}>{theme === 'dark' ? '☀ Light' : '☾ Dark'}</button>
         <button onClick={choose}>{page === 'home' ? 'Scan repository' : 'Choose folder'}</button>
         {page === 'dash' && folder && <button onClick={scan}>Rescan</button>}
-        {page === 'dash' && !DEMO && <a href="/api/report">Export</a>}
+        {page === 'dash' && !DEMO && checked && <a href="/api/report">Export PDF</a>}
       </nav>
       {!DEMO && (
         <p>
@@ -92,7 +86,7 @@ export default function App() {
           {folder && <p>Folder: {folder.path}{folder.sample && '. Showing sample data, this folder is not scanned.'}</p>}
           <div className="stats">
             <div><b>{items.length}</b>Total</div>
-            {['Critical', 'High', 'Medium', 'Low', 'Unrated'].map((s) => <div key={s} className={s}><b>{items.filter((f) => f.severity === s).length}</b>{s}</div>)}
+            {SEVERITIES.map((s) => <div key={s} className={s}><b>{items.filter((f) => f.severity === s).length}</b>{s}</div>)}
           </div>
           <div className="cols">
             <section>
@@ -114,7 +108,7 @@ export default function App() {
                         {f.check.rejected.map((r, i) => <p key={i}>Earlier solution rejected: {r}</p>)}
                         <p className={f.check.solution === 'correct' ? 'add' : 'Medium'}>{VERDICT[f.check.solution] ?? f.check.solution}: {f.check.reason}</p>
                       </>}
-                      <button className="primary" disabled={!checked || f.check?.solution !== 'correct' || status[f.id] === 'approved'} onClick={() => act(f.id, 'approved')}>Approve fix</button>{' '}
+                      <button className="primary" disabled={!checked || f.check?.solution !== 'correct' || status[f.id] === 'approved'} onClick={() => act(f.id, 'approved')}>Mark as approved</button>{' '}
                       <button disabled={!checked} onClick={() => setAsking(f.id)}>Request change</button>
                       {asking === f.id && (
                         <p><input placeholder="What should change?" value={note} onChange={(e) => setNote(e.target.value)} />

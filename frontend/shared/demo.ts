@@ -1,7 +1,15 @@
-export type Severity = 'Critical' | 'High' | 'Medium' | 'Low' | 'Unrated';
+export const SEVERITIES = ['Critical', 'High', 'Medium', 'Low', 'Unrated'] as const;
+export type Severity = (typeof SEVERITIES)[number];
 export interface Finding { id: string; severity: Severity; title: string; scanner: string; file: string; evidence: string; diff: string; check?: Check }
 // Agent 3's result. Only a 'correct' solution can be approved.
 export interface Check { detection: string; solution: string; reason: string; rejected: string[] }
+// Wording of the results, used by the page and the PDF report.
+export const VERDICT: Record<string, string> = {
+  correct: 'Solution verified', manual_review: 'Needs manual review', missing: 'No solution', not_needed: 'No solution needed',
+};
+export const DETECTED: Record<string, string> = {
+  confirmed: 'Problem confirmed in the source code', not_confirmed: 'Problem not found in the source code', not_checked: 'Problem could not be checked again',
+};
 export type ScanEvent =
   | { type: 'agent'; agent: number; state: 'running' | 'done' | 'skipped'; note: string }
   | { type: 'error'; message: string }

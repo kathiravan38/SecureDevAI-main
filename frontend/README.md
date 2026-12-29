@@ -6,5 +6,5 @@ Needs Node.js 20.11 or later. In this folder run `npm install` (once, online), t
 - No agent setup, or a slow laptop? Sample data only (PowerShell): `$env:SAMPLE="1"; npm run dev`
 - "Scan repository" opens a Windows folder window. If it does not appear, paste the folder path into the box.
 - All three agents run in order. Agent 3 checks every finding and solution; only solutions it marks as correct can be approved.
-- "Approve fix" records your decision for the exported report. It does not change the scanned project.
+- "Mark as approved" records your decision for the exported PDF report. It does not change the scanned project.
 - A scan with AI can take more than 10 minutes on a CPU. To skip AI in Agents 2 and 3 (PowerShell): `$env:NO_AI="1"; npm run dev`
