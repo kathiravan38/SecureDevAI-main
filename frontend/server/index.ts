@@ -2,14 +2,17 @@ import express from 'express';
 import { runDemo, type Finding, type ScanEvent } from '../shared/demo';
 import { REPO, runAgents } from './agents';
 import { pickFolder } from './pick';
+import { writeReport, type Decision } from './report';
 import { existsSync, statSync } from 'node:fs';
 import path from 'node:path';
 let findings: Finding[] = [];
 let busy = false;
 let target = '';
+// What the PDF report needs to know about the last scan. It is set when Agent 3 is done.
+let scan: { folder: string; notes: string[]; summary?: string; warning?: string; finished?: Date } = { folder: '', notes: [] };
 const app = express();
 app.use(express.json());
-const decisions: Record<string, { action: string; note?: string }> = {};
+const decisions: Record<string, Decision> = {};
 app.post('/api/pick', async (req, res) => {
   if (!req.is('application/json')) return void res.status(415).end();
   if (busy) return void res.status(409).json({ error: 'A scan is still running.' });
@@ -31,13 +34,17 @@ app.post('/api/folder', (req, res) => {
 // Real agents when AGENT_REPO is set, sample data otherwise.
 app.get('/api/scan/stream', (req, res) => {
   res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache' });
+  const current: typeof scan = { folder: REPO ? target : 'Sample project', notes: [] };
   const send = (e: ScanEvent) => {
-    if (e.type === 'findings') findings = e.findings;
+    if (e.type === 'findings') { findings = e.findings; current.notes = e.notes ?? []; current.summary = e.summary; }
+    else if (e.type === 'error') current.warning = e.message;
+    else if (e.agent === 2 && e.state === 'done') current.finished = new Date();
     res.write(`data: ${JSON.stringify(e)}\n\n`);
   };
   if (busy) { send({ type: 'error', message: 'A scan is still running. Wait a moment, then rescan.' }); return void res.end(); }
   if (REPO && !target) { send({ type: 'error', message: 'Choose a folder first.' }); return void res.end(); }
   findings = [];
+  scan = current;
   for (const id in decisions) delete decisions[id];
   if (!REPO) return void req.on('close', runDemo(send));
   busy = true;
@@ -51,5 +58,9 @@ app.post('/api/findings/:id', (req, res) => {
   decisions[f.id] = { action, note };
   res.json({ ok: true });
 });
-app.get('/api/report', (_req, res) => { res.attachment('securedev-report.json').json({ sampleData: !REPO, findings, decisions }); });
+app.get('/api/report', (_req, res) => {
+  if (!scan.finished) return void res.status(409).json({ error: 'Finish a scan first, then export the report.' });
+  res.attachment('securedev-report.pdf');
+  writeReport(res, { ...scan, finished: scan.finished, sample: !REPO, findings, decisions });
+});
 app.listen(4000, '127.0.0.1', () => console.log(`API on http://127.0.0.1:4000 (${REPO ? 'real agents' : 'sample data'})`));
