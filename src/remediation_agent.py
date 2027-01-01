@@ -279,6 +279,113 @@ def finalize_proposal(proposal: dict, file_path: Path, target: Path) -> dict:
     return proposal
 
 
+# Steps for problems that need a developer, by Semgrep rule name.
+MANUAL_ADVICE = {
+    "python-sql-injection": (
+        "Pass user input to the query as a parameter instead of joining it into the SQL text.",
+        ["Write the query with placeholders, for example: "
+         "db.execute('SELECT name FROM users WHERE name = ?', (name,)).",
+         "For a LIKE search, put the % signs in the value: ('%' + term + '%',).",
+         "The placeholder sign depends on the database: ? for SQLite, %s for MySQL and PostgreSQL."],
+    ),
+    "python-flask-xss": (
+        "Let a template build the HTML, so that special characters are escaped.",
+        ["Pass the data to render_template() or render_template_string() and show it "
+         "with {{ value }}, which escapes it.",
+         "If you must build HTML in Python, call markupsafe.escape() on every value.",
+         "Do not use the |safe filter on data that a user can change."],
+    ),
+    "python-command-injection": (
+        "Do not put user input into a command text.",
+        ["Pass the command as a list and leave out shell=True, for example: "
+         "subprocess.run(['ping', host]).",
+         "Accept only expected values, such as names from a fixed list.",
+         "If a Python function can do the same work, use it instead of a command."],
+    ),
+    "python-code-injection": (
+        "Do not run user input as code.",
+        ["Remove eval() or exec().",
+         "To read a simple value such as a number or list, use ast.literal_eval() or json.loads().",
+         "To let users choose an action, map the allowed names to functions in a dictionary."],
+    ),
+    "python-template-injection": (
+        "Keep user input out of the template text.",
+        ["Use a fixed template and pass the input as a value, for example: "
+         "render_template_string('Hello {{ name }}', name=name).",
+         "Put templates in files and use render_template() where possible."],
+    ),
+    "python-path-traversal": (
+        "Do not let user input choose any file on the computer.",
+        ["In Flask, send files with send_from_directory(folder, name), which stays in the folder.",
+         "For other file access, clean the name with werkzeug.utils.secure_filename().",
+         "If possible, accept only names from a fixed list."],
+    ),
+    "python-unsafe-loading": (
+        "Use a data format that cannot run code.",
+        ["For YAML, use yaml.safe_load().",
+         "Replace pickle with JSON when the data can come from users, downloads or the network.",
+         "If you must use pickle, load only files that your own program wrote and nobody else can change."],
+    ),
+    "python-flask-debug": (
+        "Switch debug mode off. It can let a visitor run code on the server.",
+        ["Remove debug=True, or set debug=False.",
+         "For local work, start the app with: flask run --debug.",
+         "Use a production WSGI server, such as Waitress or Gunicorn, when you deploy."],
+    ),
+    "python-hardcoded-password": (
+        "Remove the fixed password from the source code.",
+        ["Read the first password from an environment variable, or ask for it during setup.",
+         "Change the password everywhere it is used, because the source code exposed it.",
+         "Store passwords with Argon2, bcrypt, scrypt or PBKDF2 with a salt."],
+    ),
+    "python-secret-exposed": (
+        "Do not send the secret to the browser.",
+        ["Remove the secret from the returned page or data.",
+         "Delete debug and configuration routes, or allow only administrators to open them.",
+         "Treat the secret as exposed and replace it."],
+    ),
+    "java-sql-injection": (
+        "Pass user input to the query as a parameter instead of joining it into the SQL text.",
+        ["Use a PreparedStatement: prepareStatement(\"SELECT * FROM users WHERE name = ?\"), "
+         "then setString(1, name).",
+         "With JdbcTemplate, keep the ? in the query and pass the value as an extra argument.",
+         "For a LIKE search, put the % signs in the value, not in the query."],
+    ),
+    "java-command-injection": (
+        "Do not put user input into a command text.",
+        ["Pass each part separately and do not start a shell, for example: "
+         "new ProcessBuilder(\"ping\", host).",
+         "Accept only expected values, such as names from a fixed list.",
+         "If a Java class can do the same work, use it instead of a command."],
+    ),
+    "java-code-injection": (
+        "Do not run user input as code.",
+        ["Remove the script or expression call on user input.",
+         "To let users choose an action, map the allowed names to methods.",
+         "In Spring, keep the expression fixed and pass the input as a variable."],
+    ),
+    "java-path-traversal": (
+        "Do not let user input choose any file on the computer.",
+        ["Build the path with folder.resolve(name).normalize(), then stop if "
+         "!file.startsWith(folder).",
+         "Make the folder path absolute and normalized before you compare.",
+         "If possible, accept only names from a fixed list."],
+    ),
+    "java-xss": (
+        "Escape data before you put it into HTML.",
+        ["Call HtmlUtils.htmlEscape() (Spring) or Encode.forHtml() (OWASP Java Encoder) on every value.",
+         "Better, use a template engine that escapes values, such as Thymeleaf with th:text.",
+         "Send plain data as JSON with the right content type, not as HTML."],
+    ),
+    "java-unsafe-loading": (
+        "Use a data format that cannot run code.",
+        ["Replace Java serialization or XMLDecoder with JSON, for example with Jackson.",
+         "If you must use ObjectInputStream, call setObjectInputFilter() first and allow "
+         "only the classes you expect."],
+    ),
+}
+
+
 # ---------- 4.1 Weak hash algorithms (MD5 / SHA-1) ----------
 
 PY_WEAK_HASH = re.compile(r"hashlib\.(md5|sha1)\s*\(")
@@ -714,6 +821,23 @@ def withdraw_rejected_change(proposal: dict, items: list[dict]) -> None:
     )
 
 
+def hide_nearby_secrets(proposal: dict, secret_lines: set[int]) -> None:
+    """Keep passwords and keys on or near a changed line out of the report."""
+    changed = {edit["line"] for edit in proposal["edits"]}
+    if changed & secret_lines:
+        proposal["automated"] = False
+        proposal["edits"] = []
+        proposal["diff"] = None
+        proposal["notes"].append(
+            "No automatic change: this line also contains a fixed password or "
+            "secret. Remove that first."
+        )
+    elif any(abs(a - b) <= 3 for a in changed for b in secret_lines):
+        # A diff also shows the three lines before and after a change.
+        proposal["contains_secret"] = True
+        proposal["diff"] = redact_diff(proposal["diff"])
+
+
 # ---------- 4.5 Build all proposals ----------
 
 def build_proposals(
@@ -753,14 +877,31 @@ def build_proposals(
 
         else:
             file_path = resolve_target_file(finding.get("file"), target)
-            proposal = new_proposal(
-                [finding], STRATEGY_MANUAL, file_path, target,
+            # Semgrep puts the rule file's folder in front of the rule name.
+            rule = str(finding.get("rule_id", "")).rsplit(".", 1)[-1]
+            description, steps = MANUAL_ADVICE.get(rule, (
                 "No automatic fix is available for this finding type.",
+                ["Review the scanner evidence and fix the code manually."],
+            ))
+            proposal = new_proposal(
+                [finding], STRATEGY_MANUAL, file_path, target, description,
             )
-            proposal["manual_steps"].append(
-                "Review the scanner evidence and fix the code manually."
-            )
+            proposal["manual_steps"] += steps
             proposals.append(proposal)
+
+    secret_lines: dict = {}
+    for finding in findings:
+        if (
+            finding.get("type") == "potential_hardcoded_secret"
+            or str(finding.get("rule_id")).endswith("python-hardcoded-password")
+        ):
+            path = resolve_target_file(finding.get("file"), target)
+            secret_lines.setdefault(path, set()).add(finding.get("start_line"))
+
+    for proposal in proposals:
+        if proposal["edits"]:
+            path = resolve_target_file(proposal["file"], target)
+            hide_nearby_secrets(proposal, secret_lines.get(path, set()) - {None})
 
     for group in secret_groups.values():
         file_path = resolve_target_file(group[0].get("file"), target)

@@ -30,6 +30,7 @@ import json
 import os
 import re
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -251,6 +252,7 @@ def apply_to_copy(copy: Path, edits_by_file: dict) -> dict:
         lines, bom = read_source(path)
         replaced = apply_edits(lines, [e for e in edits if e["kind"] == "replace"])
         after = apply_edits(replaced, [e for e in edits if e["kind"] == "insert"])
+        path.chmod(path.stat().st_mode | stat.S_IWRITE)  # the original may be read-only
         path.write_bytes(
             (b"\xef\xbb\xbf" if bom else b"") + "".join(after).encode("utf-8")
         )

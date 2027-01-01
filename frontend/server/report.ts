@@ -1,12 +1,12 @@
 import PDFDocument from 'pdfkit';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
-import { DETECTED, SEVERITIES, VERDICT, type Finding, type Severity } from '../shared/demo';
+import { DETECTED, SEVERITIES, VERDICT, outcomeLabel, type Finding, type FixResult, type Severity } from '../shared/demo';
 
 export interface Decision { action: string; note?: string }
 export interface Report {
   folder: string; finished: Date; sample: boolean; notes: string[]; summary?: string; warning?: string;
-  findings: Finding[]; decisions: Record<string, Decision>;
+  findings: Finding[]; decisions: Record<string, Decision>; fix?: FixResult;
 }
 
 const COLOR: Record<Severity, string> = { Critical: '#b91c1c', High: '#c2410c', Medium: '#8a6100', Low: '#374151', Unrated: '#4b5563' };
@@ -74,13 +74,29 @@ export function writeReport(out: NodeJS.WritableStream, r: Report) {
   const count = (test: (f: Finding) => boolean) => r.findings.filter(test).length;
   write(`Solutions verified: ${count((f) => f.check?.solution === 'correct')}     Need manual review: ${count((f) => f.check?.solution === 'manual_review')}`, { gap: 0.2 });
   write(`Approved: ${count((f) => status(f) === 'Approved')}     Change requested: ${count((f) => status(f) === 'Change requested')}     Not decided: ${count((f) => status(f) === 'Not decided')}`, { gap: 0.8 });
+  if (r.fix) {
+    const fixed = count((f) => f.outcome?.status === 'fixed');
+    label('Result of Agent 4');
+    if (r.fix.folder) {
+      write(`Fixed: ${fixed}     Not fixed: ${r.findings.length - fixed}`, { font: 'bold', gap: 0.2 });
+      write(`Fixed project: ${r.fix.folder}`, { gap: 0.2 });
+      r.fix.others.forEach((x) => write(`Also found in the fixed project: ${x}`, { color: WARN, gap: 0.2 }));
+      if (r.fix.leftOut.length) write(`Not copied: ${r.fix.leftOut.join(', ')}`, { gap: 0.2 });
+      doc.moveDown(0.6);
+      label('Next steps');
+      r.fix.nextSteps.forEach((x) => write(`- ${x}`, { gap: 0.2 }));
+    } else {
+      write('The final check failed, so no fixed project was created.', { color: '#b91c1c', gap: 0.2 });
+      r.fix.problems.forEach((x) => write(`- ${x}`, { gap: 0.2 }));
+    }
+    doc.moveDown(0.6);
+  }
   if (r.summary) { label('AI summary'); write(r.summary, { gap: 0.8 }); }
   if (r.notes.length) { label('Corrections made by Agent 3'); r.notes.forEach((n) => write(`- ${n}`, { gap: 0.2 })); doc.moveDown(0.6); }
-  write('This report records the results and your decisions. SecureDev AI did not change the scanned project. "Solution verified" means that the scanners no longer report the problem on a changed copy; test your application after you apply a change.', { size: 9, color: MUTED, gap: 1 });
+  write(`This report records the results and your decisions. SecureDev AI did not change the scanned project${r.fix?.folder ? '; the fixes are in the new folder' : ''}. "Solution verified" means that the scanners no longer report the problem on a changed copy; test your application after you apply a change.`, { size: 9, color: MUTED, gap: 1 });
 
-  label('Findings');
-  if (!r.findings.length) write('No problems found.', { color: GOOD });
-  r.findings.forEach((f, i) => {
+  const table = (rows: Finding[]) => rows.forEach((f) => {
+    const i = r.findings.indexOf(f);
     const line = `${i + 1}. ${f.title} (${f.id})`;
     doc.font('body').fontSize(9.5);
     const height = Math.max(doc.heightOfString(clean(line), { width: 215 }), doc.heightOfString(verdict(f), { width: 105 })) + 8;
@@ -93,6 +109,17 @@ export function writeReport(out: NodeJS.WritableStream, r: Report) {
     doc.fillColor(TEXT).text(status(f), LEFT + 400, y, { width: 95 });
     doc.y = y - 4 + height;
   });
+  if (r.fix) {
+    const fixed = r.findings.filter((f) => f.outcome?.status === 'fixed'), open = r.findings.filter((f) => f.outcome?.status !== 'fixed');
+    label(`Fixed (${fixed.length})`);
+    if (fixed.length) table(fixed); else write('None.');
+    doc.moveDown(1);
+    label(`Not fixed (${open.length})`);
+    if (open.length) table(open); else write('None.');
+  } else {
+    label('Findings');
+    if (r.findings.length) table(r.findings); else write('No problems found.', { color: GOOD });
+  }
 
   // Details
   if (r.findings.length) doc.addPage();
@@ -113,6 +140,7 @@ export function writeReport(out: NodeJS.WritableStream, r: Report) {
       f.check.rejected.forEach((x) => write(`Earlier solution rejected: ${x}`, { gap: 0.15 }));
       write(`${verdict(f)}: ${f.check.reason}`, { color: f.check.solution === 'correct' ? GOOD : WARN, gap: 0.6 });
     } else write('Not checked.', { gap: 0.6 });
+    if (f.outcome) { label('Result of Agent 4'); write(`${outcomeLabel(f.outcome)}: ${f.outcome.reason}`, { color: f.outcome.status === 'fixed' ? GOOD : WARN, gap: 0.6 }); }
     label('Your decision');
     const note = r.decisions[f.id]?.note;
     write(status(f) + (note ? `: ${note}` : ''));
