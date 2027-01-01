@@ -8,16 +8,16 @@ nav{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px;border:1
 button,a,input{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:7px 12px;text-decoration:none}
 button{cursor:pointer}button:disabled{opacity:.4;cursor:not-allowed}
 .brand{border:0;font-weight:700}.primary{background:var(--text);color:var(--bg)}
-input{width:100%;margin-bottom:8px}
+input{width:100%;margin-bottom:8px}input[type=checkbox]{width:18px;height:18px;margin:0}
 h1{font-size:clamp(40px,9vw,72px);line-height:.98;letter-spacing:-.03em;text-transform:uppercase;margin:48px 0 16px}
-p,small{color:var(--mute)}small{display:block}
-.three,.stats,.cols{display:grid;gap:16px;margin-top:32px}
+p,small{color:var(--mute);overflow-wrap:anywhere}small{display:block}
+.three,.stats,.cols{display:grid;gap:16px;margin-top:32px}.fix+.cols{margin-top:16px}
 .three{grid-template-columns:repeat(auto-fit,minmax(220px,1fr))}
 .stats{grid-template-columns:repeat(6,1fr);text-align:center}.stats b{display:block;font-size:34px}
 .cols{grid-template-columns:minmax(0,2fr) minmax(0,1fr);align-items:start}
 @media(max-width:700px){.cols{grid-template-columns:1fr}.stats{font-size:12px;gap:4px}}
-article,aside{background:var(--card);border:1px solid var(--line);border-radius:8px;margin-bottom:8px}
-aside{padding:14px}.row{width:100%;text-align:left;border:0}.body{padding:0 12px 12px}
+article,aside,.fix{background:var(--card);border:1px solid var(--line);border-radius:8px;margin-bottom:8px}
+aside,.fix{padding:14px}.fix{margin-top:16px}.fix h3{margin:0}.fix a,.fix button{display:inline-block;margin-bottom:8px}.fix li{color:var(--mute);overflow-wrap:anywhere}article{display:flex;flex-wrap:wrap}.body{width:100%}.row{flex:1;min-width:0;text-align:left;border:0}.pick{display:flex;align-items:center;padding-left:12px}.body{padding:0 12px 12px}
 pre{white-space:pre-wrap;overflow-wrap:anywhere;border:1px solid var(--line);border-radius:6px;padding:10px}
 .add{color:var(--green)}.del,.Critical,.error{color:var(--red)}.High{color:var(--orange)}.Medium{color:var(--yellow)}.Unrated{color:var(--mute)}
 .step{border-left:3px solid var(--line);padding:4px 10px;margin:12px 0}.step.running{border-color:var(--yellow)}.step.done{border-color:var(--green)}

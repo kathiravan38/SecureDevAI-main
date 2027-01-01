@@ -18,6 +18,9 @@ osv-databases/
 # Generated scanner reports
 reports/
 
+# Fixed project copies made by Agent 4 (for example fixed-test-project)
+/fixed-*/
+
 # Downloaded scanner executables
 Tools/*.exe
 

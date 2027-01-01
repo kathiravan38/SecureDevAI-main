@@ -1,4 +1,4 @@
-import { runDemo, type ScanEvent } from '../shared/demo';
+import { demoFix, runDemo, type FixResult, type ScanEvent } from '../shared/demo';
 export const DEMO = import.meta.env.VITE_DEMO === '1';
 export function startScan(onEvent: (e: ScanEvent) => void, onError: () => void) {
   if (DEMO) return runDemo(onEvent);
@@ -18,6 +18,11 @@ export async function decide(id: string, action: string, note?: string) {
     const r = await fetch(`/api/findings/${encodeURIComponent(id)}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action, note }) });
     return r.ok;
   } catch { return false; }
+}
+export async function fixSelected(selected: string[]): Promise<FixResult> {
+  if (DEMO) return demoFix(selected);
+  const r = await fetch('/api/fix', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ selected }) });
+  return answer(r, 'The backend is not running. Start it with npm run dev.');
 }
 // Shows the server's own message, for example when a scan is still running.
 async function answer(r: Response, fallback: string) {

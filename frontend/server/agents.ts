@@ -1,7 +1,7 @@
 import { execFile, spawn, type ChildProcess } from 'node:child_process';
 import { readFileSync, existsSync } from 'node:fs';
 import path from 'node:path';
-import type { Finding, ScanEvent, Severity } from '../shared/demo';
+import type { Finding, FixResult, ScanEvent, Severity } from '../shared/demo';
 
 // Inside the team repo the agents are one folder up. SAMPLE=1 forces sample data.
 const parent = path.resolve(import.meta.dirname, '..', '..');
@@ -30,14 +30,18 @@ function severity(f: any): Severity {
 }
 
 // Combines the agents' reports into the findings shown on the page.
-function toFindings(target: string, detection: any, remediation?: any, verification?: any): Finding[] {
+function toFindings(target: string, detection: any, remediation?: any, verification?: any, fixed?: any): Finding[] {
   const explained = new Map<string, string>((detection.analysis.findings ?? []).map((a: any) => [a.finding_id, a.explanation]));
   const seen = new Map<string, number>();
+  const rows: any[] = [...(fixed?.fixed ?? []).map((x: any) => ({ ...x, status: 'fixed' })), ...(fixed?.unfixed ?? [])];
+  // Agent 4 accepts a solution only when it is correct for every finding it solves.
+  const fixable = (id: string) => verification.results.every((x: any) => x.proposal_id !== id || x.solution_check.verdict === 'correct');
   return detection.normalized_evidence.findings.map((f: any): Finding => {
     const raw = f.file ?? f.source_file ?? 'Unknown file';
     const file = (path.isAbsolute(raw) ? path.relative(target, raw) : raw).replaceAll('\\', '/');
     const p = remediation?.proposals.find((x: any) => x.finding_ids.includes(f.finding_id) && (!x.file || x.file === file));
     const r = verification?.results.find((x: any) => x.finding_id === f.finding_id && x.file === file);
+    const o = rows.find((x) => x.finding_id === f.finding_id && x.file === file);
     // One advisory can occur in several files; the page needs unique ids.
     const count = (seen.get(f.finding_id) ?? 0) + 1;
     seen.set(f.finding_id, count);
@@ -50,11 +54,38 @@ function toFindings(target: string, detection: any, remediation?: any, verificat
         detection: r.detection_check.status, solution: r.solution_check.verdict,
         reason: r.solution_check.reason, rejected: r.rejected_before,
       },
+      fix: r?.proposal_id && fixable(r.proposal_id) ? r.proposal_id : undefined,
+      outcome: o && { status: o.status, reason: o.reason },
     };
   });
 }
 
-export function runAgents(send: (e: ScanEvent) => void, end: () => void, target: string) {
+const load = (file: string | null) => (file ? JSON.parse(readFileSync(file, 'utf8')) : undefined);
+
+// Runs Agent 4 with the selected solutions. The original project is never changed.
+export function runFix(verificationPath: string, selected: string[]) {
+  return new Promise<FixResult>((resolve, reject) => {
+    const child = spawn(python(), ['-u', 'src/fix_agent.py', '--report', verificationPath, '--select', ...selected], { cwd: REPO, env: agentEnv() });
+    let output = '', errors = '';
+    child.stdout.setEncoding('utf8').on('data', (d: string) => { output += d; });
+    child.stderr.on('data', (d) => { errors = (errors + d).slice(-600); });
+    child.on('error', reject);
+    child.on('close', (code) => {
+      try {
+        const saved = output.match(/^\[REPORT\] Saved to: (.+)$/m);
+        if (!saved) throw new Error(output.match(/^\[ERROR\] (.+)$/m)?.[1].trim() ?? (errors || `Agent 4 saved no report (exit code ${code})`));
+        const report = load(saved[1].trim()), third = load(verificationPath);
+        resolve({
+          folder: report.fixed_project ?? undefined, problems: report.problems, leftOut: report.left_out, nextSteps: report.next_steps,
+          others: report.other_findings.map((f: any) => `${f.title} (${f.file})`),
+          findings: toFindings(third.target, load(third.final_detection_report), load(third.final_remediation_report), third, report),
+        });
+      } catch (e) { reject(e); }
+    });
+  });
+}
+
+export function runAgents(send: (e: ScanEvent) => void, end: () => void, target: string, verified: (reportPath: string) => void) {
   let child: ChildProcess | undefined;
   let stopped = false;
 
@@ -99,9 +130,9 @@ export function runAgents(send: (e: ScanEvent) => void, end: () => void, target:
     send({ type: 'agent', agent: 1, state: 'done', note: `${second?.data.proposals.length ?? 0} solutions` });
 
     // Agent 3 may have Agents 1 and 2 correct their reports, so show the final ones.
-    const { data: third } = await run(2, ['src/verification_agent.py', '--report', first.path, '--target', target,
+    const { path: thirdPath, data: third } = await run(2, ['src/verification_agent.py', '--report', first.path, '--target', target,
       ...(second ? ['--remediation', second.path] : []), ...noAi]);
-    const load = (file: string | null) => (file ? JSON.parse(readFileSync(file, 'utf8')) : undefined);
+    verified(thirdPath);
     send({
       type: 'findings',
       findings: toFindings(target, load(third.final_detection_report), load(third.final_remediation_report), third),

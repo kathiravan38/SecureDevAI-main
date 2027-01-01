@@ -2,7 +2,7 @@
 
 **SecureDev AI** is a local-first security analysis project designed to inspect a software repository using security scanning tools and a locally hosted language model.
 
-> **Project status:** All three agents work together, from the command line (`src/run_pipeline.py`) or in the web page (`frontend/`). No agent modifies the scanned project: they detect problems, suggest solutions and verify them.
+> **Project status:** All four agents work together, from the command line (`src/run_pipeline.py`) or in the web page (`frontend/`). No agent modifies the scanned project: Agent 4 puts the fixes in a new folder.
 
 **Already set up?** Go to [12. Run the project](#12-run-the-project).
 
@@ -15,6 +15,7 @@ SecureDev AI aims to help developers:
 - Find selected insecure coding patterns in Python and Java.
 - Present findings with evidence.
 - Suggest remediation steps; the developer decides which changes to make.
+- Create a fixed copy of the project with the selected changes.
 - Re-scan the repository to verify whether issues were fixed.
 
 ### Agent workflow
@@ -23,16 +24,20 @@ SecureDev AI aims to help developers:
 2. **Agent 2 – Remediation** reads Agent 1's report and suggests a solution for each finding.
 3. **Agent 3 – Verification** reads both reports and the source code. It checks that each problem really exists, and tests each solution on a temporary copy.
 4. **Feedback loop** – if Agent 3 notices anything wrong, it sends its notes to Agent 1. Agent 1 corrects its report, Agent 2 writes new solutions, and Agent 3 checks again (at most 3 rounds).
-5. **Final report** – the user gets Agent 3's report. Problems without a correct automatic solution are marked `manual_review`.
+5. **Verification report** – the user gets Agent 3's report. Problems without a correct automatic solution are marked `manual_review`.
+6. **Agent 4 – Fix** applies the solutions that the user selects to a new copy of the project (`D:\hello-project` -> `D:\fixed-hello-project`), scans that copy and reports what is fixed and what is not.
 
 ```text
 Project folder (read only)
       |
       v
-   Agent 1  ----->  Agent 2  ----->  Agent 3  ----->  Final report
-      ^                                 |
-      +------ notes, if anything -------+
-              is wrong (max. 3 rounds)
+   Agent 1  ----->  Agent 2  ----->  Agent 3  ----->  User selects issues
+      ^                                 |                      |
+      +------ notes, if anything -------+                      v
+              is wrong (max. 3 rounds)                      Agent 4
+                                                               |
+                                                               v
+                                                  New folder: fixed-<project>
 ```
 
 The project uses one local Ollama model sequentially rather than loading a separate model for each agent.
@@ -61,7 +66,8 @@ SecureDevAI/
 │   ├── detection_agent.py
 │   ├── remediation_agent.py
 │   ├── verification_agent.py
-│   └── run_pipeline.py          # Runs all three agents
+│   ├── fix_agent.py
+│   └── run_pipeline.py          # Runs all four agents
 │
 ├── frontend/
 │   ├── server/                  # Starts the Python agents
@@ -72,7 +78,9 @@ SecureDevAI/
 ├── rules/
 │   ├── python-security.json
 │   ├── java-security.json
-│   └── securedev-security.json
+│   ├── securedev-security.json
+│   ├── gitleaks.toml
+│   └── examples/                # Unsafe and safe code for testing the rules
 │
 ├── Tools/
 │   ├── osv-scanner_windows_amd64.exe
@@ -331,23 +339,42 @@ Agent 1 and Agent 3 use these local database files automatically (`--offline`). 
 
 See the official [OSV-Scanner offline mode documentation](https://google.github.io/osv-scanner/usage/offline-mode/).
 
-## 10. Semgrep local rules
+## 10. Local detection rules
 
-The project maintains local JSON rule files:
+The project maintains local rule files:
 
 | File | Purpose |
 |---|---|
 | `rules/python-security.json` | Selected Python security checks |
 | `rules/java-security.json` | Selected Java security checks |
-| `rules/securedev-security.json` | Combined Python and Java rules |
+| `rules/securedev-security.json` | Combined Python and Java rules; the agents use this file |
+| `rules/gitleaks.toml` | Gitleaks' own rules, plus one for simple passwords and keys |
 
-The current demonstration rules include:
+The Semgrep rules find:
 
-- Python: detects `hashlib.md5(...)` usage.
-- Java: detects `MessageDigest.getInstance("MD5")`.
-- Java: includes a rule for `MessageDigest.getInstance("SHA-1")`.
+- Python: `hashlib.md5(...)` usage.
+- Python: SQL injection, when Flask request data, `input()` or `sys.argv` is joined into a query.
+- Python: command injection (`os.system`, `os.popen`, `subprocess` with `shell=True`) and code injection (`eval`, `exec`).
+- Python: template injection (`render_template_string`, Jinja2) and path traversal (`open`, `send_file` and similar).
+- Python: unsafe data loading with `pickle` or an unsafe `yaml.load`.
+- Python: cross-site scripting (XSS), when request or database data is put into HTML without escaping.
+- Python: Flask debug mode, and routes that return a secret.
+- Python: a fixed password that is hashed in the source code.
+- Java: SQL injection, command injection, code injection, path traversal and XSS, when servlet or Spring request data reaches the risky call. SQL, command and code injection are also found for `Scanner` input and program arguments.
+- Java: unsafe data loading with `ObjectInputStream` or `XMLDecoder`.
+- Java: `MessageDigest.getInstance("MD5")` and `MessageDigest.getInstance("SHA-1")`.
 
-These are demonstration / project-specific rules, not a complete security audit rule set. A clean Semgrep result does not prove that a repository is secure.
+`rules/gitleaks.toml` works for every language. It reports fixed text of 6 or more characters that is stored in a name such as `password`, `secret_key`, `api_key` or `token`, even when the value is simple, like `password123`. It can also report harmless text in such a name, so review these findings.
+
+Check the rules with the example files. Every line after a `ruleid:` comment in `python_unsafe.py` and `JavaUnsafe.java` must be reported, and nothing in `python_safe.py` and `JavaSafe.java`:
+
+```powershell
+semgrep scan --config .\rules\securedev-security.json .\rules\examples
+```
+
+Add a new Semgrep rule to both the language file and `securedev-security.json`. Add its steps for the developer to `MANUAL_ADVICE` in `src/remediation_agent.py`.
+
+These are project-specific rules, not a complete security audit rule set. A clean Semgrep result does not prove that a repository is secure.
 
 Run the combined local rules manually from the project root:
 
@@ -386,7 +413,7 @@ osv-scanner scan source --help
 ### Gitleaks
 
 ```powershell
-.\Tools\gitleaks.exe dir .\test-project
+.\Tools\gitleaks.exe dir .\test-project --redact --config .\rules\gitleaks.toml
 ```
 
 A non-zero exit code can mean that Gitleaks found a secret-like value. Review the findings; it does not automatically mean the scanner failed.
@@ -414,15 +441,15 @@ Then start it and open http://localhost:5173:
 npm run dev
 ```
 
-See [12.5](#125-web-page) for how to use it.
+See [12.6](#126-web-page) for how to use it.
 
-**Command line** – run all three agents from the repository root:
+**Command line** – run all four agents from the repository root:
 
 ```powershell
 .\.ve_SecureDev\Scripts\python.exe .\src\run_pipeline.py .\test-project
 ```
 
-Replace `.\test-project` with the folder you want to check. Add `--no-ai` to skip AI in Agents 2 and 3. The reports are saved in `reports\`; Agent 3's `verification-report-...json` is the final one.
+Replace `.\test-project` with the folder you want to check. Add `--no-ai` to skip AI in Agents 2 and 3. The reports are saved in `reports\`; After Agent 3, the program asks which issues to fix; press Enter to fix nothing. Agent 4 then creates the fixed project next to the original one.
 
 ### How long it takes
 
@@ -553,17 +580,40 @@ The report's main fields:
 | `feedback_rounds` | What was sent back in each round, and the new reports |
 | `ai_summary` | Short explanation from the model; it cannot change a verdict |
 
-### 12.4 Pipeline
+### 12.4 Agent 4 – Fix Agent
 
-`src/run_pipeline.py` runs Agent 1, Agent 2 and Agent 3 in order and stops with a message if an agent saves no report. If Agent 1 finds nothing, Agent 2 is skipped and Agent 3 still checks the project.
+```powershell
+.\.ve_SecureDev\Scripts\python.exe .\src\fix_agent.py
+```
 
-### 12.5 Web page
+Uses the newest Agent 3 report, shows the issues that can be fixed and asks which ones to fix.
+
+| Option | Purpose |
+|---|---|
+| `--list` | Only show the issues that can be fixed |
+| `--select FIX-2 FIX-5` | Fix these issues without asking (`all` selects every one) |
+| `--report <path>` | Use another Agent 3 report |
+
+1. Only solutions that Agent 3 marked `correct` can be selected. One solution can solve several findings.
+2. Copies the project to a temporary folder, scans it, applies the selected solutions and scans it again.
+3. If the selected problems are gone and nothing new appeared, saves the copy as `fixed-<project>` next to the original. If that folder exists, it uses `fixed-<project>-2` and so on. If the check fails, no folder is created.
+4. Saves `reports\fix-report-<date>-<time>.json` with the `fixed` and `unfixed` findings, the reasons, and the next steps.
+
+The original project is never changed. If it was edited after the scan and a selected solution no longer fits, Agent 4 asks for a new scan. `.git`, `node_modules`, virtual environments and `__pycache__` are not copied; install the packages again in the fixed project. No LLM is used.
+
+### 12.5 Pipeline
+
+`src/run_pipeline.py` runs Agent 1, Agent 2 and Agent 3 in order, asks which issues to fix and then runs Agent 4. It stops with a message if an agent saves no report. If Agent 1 finds nothing, Agent 2 is skipped and Agent 3 still checks the project. Use `--fix all`, `--fix none` or `--fix FIX-2 FIX-5` to skip the question.
+
+### 12.6 Web page
 
 1. Click **Scan repository** and choose a folder, or paste its path and click **Scan this path**.
 2. Follow the agents in the timeline. Keep the page open; closing it stops the scan.
 3. Click a finding to see the solution and Agent 3's verdict.
 4. **Mark as approved** is available only for solutions that Agent 3 marked as correct. It records your decision; it does not change the scanned project. **Request change** records a note.
 5. When the scan is finished, **Export PDF** downloads `securedev-report.pdf`. It contains a summary, every finding with its suggested change, Agent 3's verdict and your decisions.
+6. To fix issues, tick their boxes (or click **Select all**) and click **Fix selected issues**. Agent 4 saves the fixed project in a new `fixed-<project>` folder next to the original. Issues that need manual review cannot be selected, and issues solved by the same change are selected together.
+7. Click **Export PDF** again after the fix. The report then lists the fixed and the unfixed issues, the new folder and the next steps.
 
 Options, set in the same PowerShell window before `npm run dev`:
 
@@ -661,12 +711,16 @@ Avoid the YAML rule files from earlier experiments. The JSON rule configuration 
 | Remediation Agent | Implemented (suggest-only) and tested on `test-project` |
 | Verification Agent | Implemented and tested on `test-project` |
 | Feedback loop (Agent 3 → 1 → 2 → 3) | Implemented, at most 3 rounds |
-| Full pipeline | `src/run_pipeline.py`, tested with and without AI |
-| Web page | Runs all three agents; tested without AI |
+| Fix Agent | Implemented and tested on copies of `test-project`; command line and web page |
+| Full pipeline | `src/run_pipeline.py`; Agents 1–3 tested with and without AI, with Agent 4 tested without AI |
+| Web page | Runs all four agents; tested without AI |
 
 ### Known limits
 
-- Semgrep uses three demonstration rules (MD5 and SHA-1), so other insecure or malicious code is not detected yet.
+- Semgrep finds only the problems listed in section 10. The Python rules are mostly for Flask and the Java rules for servlets and Spring; other frameworks are not covered. Template injection, debug mode and exposed secrets are checked in Python only.
+- Injection, XSS and path traversal are found when the data stays in one function; data passed between functions or files is not followed.
+- Passwords written in page text or documentation are not detected.
+- Only vulnerable packages, most secrets and weak hashes that are not used for passwords can be fixed automatically. For other problems, Agent 2 gives the steps.
 - `correct` means that the scanners no longer report the problem on a changed copy. It does not prove that the application still works.
 - Syntax of a suggested change is checked for Python files only.
 - Run one scan at a time; scans share the `reports\scanner-raw` folder.
