@@ -8,6 +8,683 @@
       "severity": "WARNING",
       "message": "MD5 usage detected. Avoid MD5 for security-sensitive hashing.",
       "pattern": "hashlib.md5(...)"
+    },
+    {
+      "id": "python-sql-injection",
+      "languages": [
+        "python"
+      ],
+      "severity": "ERROR",
+      "message": "SQL injection: user input is joined into an SQL query.",
+      "mode": "taint",
+      "pattern-sources": [
+        {
+          "pattern": "flask.request.args"
+        },
+        {
+          "pattern": "flask.request.form"
+        },
+        {
+          "pattern": "flask.request.values"
+        },
+        {
+          "pattern": "flask.request.json"
+        },
+        {
+          "pattern": "flask.request.cookies"
+        },
+        {
+          "pattern": "flask.request.headers"
+        },
+        {
+          "pattern": "flask.request.data"
+        },
+        {
+          "pattern": "flask.request.get_json(...)"
+        },
+        {
+          "pattern": "input(...)"
+        },
+        {
+          "pattern": "sys.argv"
+        },
+        {
+          "patterns": [
+            {
+              "pattern-inside": "@$APP.route(\"$URL\", ...)\ndef $FUNC(..., $PARAM, ...):\n    ...\n"
+            },
+            {
+              "pattern": "$PARAM"
+            },
+            {
+              "metavariable-regex": {
+                "metavariable": "$URL",
+                "regex": "^(?!.*<(int|float|uuid):).*<"
+              }
+            }
+          ]
+        }
+      ],
+      "pattern-sanitizers": [
+        {
+          "pattern": "int(...)"
+        },
+        {
+          "pattern": "float(...)"
+        }
+      ],
+      "pattern-sinks": [
+        {
+          "patterns": [
+            {
+              "pattern-either": [
+                {
+                  "pattern": "$DB.execute($QUERY, ...)"
+                },
+                {
+                  "pattern": "$DB.executemany($QUERY, ...)"
+                },
+                {
+                  "pattern": "$DB.executescript($QUERY, ...)"
+                }
+              ]
+            },
+            {
+              "focus-metavariable": "$QUERY"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "python-flask-xss",
+      "languages": [
+        "python"
+      ],
+      "severity": "ERROR",
+      "message": "Cross-site scripting (XSS): data is put into HTML without escaping.",
+      "mode": "taint",
+      "pattern-sources": [
+        {
+          "pattern": "flask.request.args"
+        },
+        {
+          "pattern": "flask.request.form"
+        },
+        {
+          "pattern": "flask.request.values"
+        },
+        {
+          "pattern": "flask.request.json"
+        },
+        {
+          "pattern": "flask.request.cookies"
+        },
+        {
+          "pattern": "flask.request.headers"
+        },
+        {
+          "pattern": "flask.request.data"
+        },
+        {
+          "pattern": "flask.request.get_json(...)"
+        },
+        {
+          "pattern": "$DB.execute(...).fetchall(...)"
+        },
+        {
+          "pattern": "$DB.execute(...).fetchone(...)"
+        },
+        {
+          "pattern": "$DB.execute(...).fetchmany(...)"
+        },
+        {
+          "patterns": [
+            {
+              "pattern-inside": "@$APP.route(\"$URL\", ...)\ndef $FUNC(..., $PARAM, ...):\n    ...\n"
+            },
+            {
+              "pattern": "$PARAM"
+            },
+            {
+              "metavariable-regex": {
+                "metavariable": "$URL",
+                "regex": "^(?!.*<(int|float|uuid):).*<"
+              }
+            }
+          ]
+        }
+      ],
+      "pattern-sanitizers": [
+        {
+          "pattern": "int(...)"
+        },
+        {
+          "pattern": "float(...)"
+        },
+        {
+          "pattern": "markupsafe.escape(...)"
+        },
+        {
+          "pattern": "html.escape(...)"
+        },
+        {
+          "pattern": "flask.escape(...)"
+        },
+        {
+          "pattern": "flask.render_template(...)"
+        },
+        {
+          "pattern": "flask.render_template_string(...)"
+        }
+      ],
+      "pattern-sinks": [
+        {
+          "patterns": [
+            {
+              "pattern": "$HTML"
+            },
+            {
+              "pattern-either": [
+                {
+                  "pattern": "f\"...\""
+                },
+                {
+                  "pattern": "$A + $B"
+                },
+                {
+                  "pattern": "\"...\".format(...)"
+                },
+                {
+                  "pattern": "\"...\" % $X"
+                }
+              ]
+            },
+            {
+              "metavariable-regex": {
+                "metavariable": "$HTML",
+                "regex": "(?s).*</?[a-zA-Z]"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "python-command-injection",
+      "languages": [
+        "python"
+      ],
+      "severity": "ERROR",
+      "message": "Command injection: user input is used in a system command.",
+      "mode": "taint",
+      "pattern-sources": [
+        {
+          "pattern": "flask.request.args"
+        },
+        {
+          "pattern": "flask.request.form"
+        },
+        {
+          "pattern": "flask.request.values"
+        },
+        {
+          "pattern": "flask.request.json"
+        },
+        {
+          "pattern": "flask.request.cookies"
+        },
+        {
+          "pattern": "flask.request.headers"
+        },
+        {
+          "pattern": "flask.request.data"
+        },
+        {
+          "pattern": "flask.request.files"
+        },
+        {
+          "pattern": "flask.request.get_json(...)"
+        },
+        {
+          "patterns": [
+            {
+              "pattern-inside": "@$APP.route(\"$URL\", ...)\ndef $FUNC(..., $PARAM, ...):\n    ...\n"
+            },
+            {
+              "pattern": "$PARAM"
+            },
+            {
+              "metavariable-regex": {
+                "metavariable": "$URL",
+                "regex": "^(?!.*<(int|float|uuid):).*<"
+              }
+            }
+          ]
+        },
+        {
+          "pattern": "input(...)"
+        },
+        {
+          "pattern": "sys.argv"
+        }
+      ],
+      "pattern-sanitizers": [
+        {
+          "pattern": "int(...)"
+        },
+        {
+          "pattern": "float(...)"
+        },
+        {
+          "pattern": "shlex.quote(...)"
+        }
+      ],
+      "pattern-sinks": [
+        {
+          "patterns": [
+            {
+              "pattern-either": [
+                {
+                  "pattern": "os.system($ARG)"
+                },
+                {
+                  "pattern": "os.popen($ARG, ...)"
+                },
+                {
+                  "pattern": "subprocess.getoutput($ARG, ...)"
+                },
+                {
+                  "pattern": "subprocess.getstatusoutput($ARG, ...)"
+                },
+                {
+                  "pattern": "subprocess.$F($ARG, ..., shell=True, ...)"
+                }
+              ]
+            },
+            {
+              "focus-metavariable": "$ARG"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "python-code-injection",
+      "languages": [
+        "python"
+      ],
+      "severity": "ERROR",
+      "message": "Code injection: user input is run as Python code.",
+      "mode": "taint",
+      "pattern-sources": [
+        {
+          "pattern": "flask.request.args"
+        },
+        {
+          "pattern": "flask.request.form"
+        },
+        {
+          "pattern": "flask.request.values"
+        },
+        {
+          "pattern": "flask.request.json"
+        },
+        {
+          "pattern": "flask.request.cookies"
+        },
+        {
+          "pattern": "flask.request.headers"
+        },
+        {
+          "pattern": "flask.request.data"
+        },
+        {
+          "pattern": "flask.request.files"
+        },
+        {
+          "pattern": "flask.request.get_json(...)"
+        },
+        {
+          "patterns": [
+            {
+              "pattern-inside": "@$APP.route(\"$URL\", ...)\ndef $FUNC(..., $PARAM, ...):\n    ...\n"
+            },
+            {
+              "pattern": "$PARAM"
+            },
+            {
+              "metavariable-regex": {
+                "metavariable": "$URL",
+                "regex": "^(?!.*<(int|float|uuid):).*<"
+              }
+            }
+          ]
+        },
+        {
+          "pattern": "input(...)"
+        },
+        {
+          "pattern": "sys.argv"
+        }
+      ],
+      "pattern-sanitizers": [
+        {
+          "pattern": "int(...)"
+        },
+        {
+          "pattern": "float(...)"
+        }
+      ],
+      "pattern-sinks": [
+        {
+          "patterns": [
+            {
+              "pattern-either": [
+                {
+                  "pattern": "eval($ARG, ...)"
+                },
+                {
+                  "pattern": "exec($ARG, ...)"
+                }
+              ]
+            },
+            {
+              "focus-metavariable": "$ARG"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "python-template-injection",
+      "languages": [
+        "python"
+      ],
+      "severity": "ERROR",
+      "message": "Template injection: user input is part of the template code.",
+      "mode": "taint",
+      "pattern-sources": [
+        {
+          "pattern": "flask.request.args"
+        },
+        {
+          "pattern": "flask.request.form"
+        },
+        {
+          "pattern": "flask.request.values"
+        },
+        {
+          "pattern": "flask.request.json"
+        },
+        {
+          "pattern": "flask.request.cookies"
+        },
+        {
+          "pattern": "flask.request.headers"
+        },
+        {
+          "pattern": "flask.request.data"
+        },
+        {
+          "pattern": "flask.request.files"
+        },
+        {
+          "pattern": "flask.request.get_json(...)"
+        },
+        {
+          "patterns": [
+            {
+              "pattern-inside": "@$APP.route(\"$URL\", ...)\ndef $FUNC(..., $PARAM, ...):\n    ...\n"
+            },
+            {
+              "pattern": "$PARAM"
+            },
+            {
+              "metavariable-regex": {
+                "metavariable": "$URL",
+                "regex": "^(?!.*<(int|float|uuid):).*<"
+              }
+            }
+          ]
+        }
+      ],
+      "pattern-sanitizers": [
+        {
+          "pattern": "int(...)"
+        },
+        {
+          "pattern": "float(...)"
+        }
+      ],
+      "pattern-sinks": [
+        {
+          "patterns": [
+            {
+              "pattern-either": [
+                {
+                  "pattern": "flask.render_template_string($ARG, ...)"
+                },
+                {
+                  "pattern": "jinja2.Template($ARG, ...)"
+                },
+                {
+                  "pattern": "$ENV.from_string($ARG, ...)"
+                }
+              ]
+            },
+            {
+              "focus-metavariable": "$ARG"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "python-path-traversal",
+      "languages": [
+        "python"
+      ],
+      "severity": "ERROR",
+      "message": "Path traversal: user input chooses which file is opened.",
+      "mode": "taint",
+      "pattern-sources": [
+        {
+          "pattern": "flask.request.args"
+        },
+        {
+          "pattern": "flask.request.form"
+        },
+        {
+          "pattern": "flask.request.values"
+        },
+        {
+          "pattern": "flask.request.json"
+        },
+        {
+          "pattern": "flask.request.cookies"
+        },
+        {
+          "pattern": "flask.request.headers"
+        },
+        {
+          "pattern": "flask.request.data"
+        },
+        {
+          "pattern": "flask.request.files"
+        },
+        {
+          "pattern": "flask.request.get_json(...)"
+        },
+        {
+          "patterns": [
+            {
+              "pattern-inside": "@$APP.route(\"$URL\", ...)\ndef $FUNC(..., $PARAM, ...):\n    ...\n"
+            },
+            {
+              "pattern": "$PARAM"
+            },
+            {
+              "metavariable-regex": {
+                "metavariable": "$URL",
+                "regex": "^(?!.*<(int|float|uuid):).*<"
+              }
+            }
+          ]
+        }
+      ],
+      "pattern-sanitizers": [
+        {
+          "pattern": "int(...)"
+        },
+        {
+          "pattern": "float(...)"
+        },
+        {
+          "pattern": "werkzeug.utils.secure_filename(...)"
+        },
+        {
+          "pattern": "os.path.basename(...)"
+        }
+      ],
+      "pattern-sinks": [
+        {
+          "patterns": [
+            {
+              "pattern-either": [
+                {
+                  "pattern": "open($ARG, ...)"
+                },
+                {
+                  "pattern": "flask.send_file($ARG, ...)"
+                },
+                {
+                  "pattern": "os.remove($ARG)"
+                },
+                {
+                  "pattern": "os.unlink($ARG)"
+                },
+                {
+                  "pattern": "shutil.rmtree($ARG, ...)"
+                },
+                {
+                  "pattern": "pathlib.Path($ARG).$M(...)"
+                }
+              ]
+            },
+            {
+              "focus-metavariable": "$ARG"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "python-unsafe-loading",
+      "languages": [
+        "python"
+      ],
+      "severity": "WARNING",
+      "message": "Unsafe data loading: a changed file or message can run code.",
+      "pattern-either": [
+        {
+          "pattern": "pickle.load(...)"
+        },
+        {
+          "pattern": "pickle.loads(...)"
+        },
+        {
+          "pattern": "yaml.unsafe_load(...)"
+        },
+        {
+          "pattern": "yaml.load($DATA)"
+        },
+        {
+          "pattern": "yaml.load($DATA, Loader=yaml.Loader)"
+        },
+        {
+          "pattern": "yaml.load($DATA, yaml.Loader)"
+        },
+        {
+          "pattern": "yaml.load($DATA, Loader=yaml.UnsafeLoader)"
+        },
+        {
+          "pattern": "yaml.load($DATA, yaml.UnsafeLoader)"
+        }
+      ]
+    },
+    {
+      "id": "python-flask-debug",
+      "languages": [
+        "python"
+      ],
+      "severity": "WARNING",
+      "message": "Flask debug mode is switched on.",
+      "pattern-either": [
+        {
+          "pattern": "$APP.run(..., debug=True, ...)"
+        },
+        {
+          "pattern": "$APP.debug = True"
+        }
+      ]
+    },
+    {
+      "id": "python-hardcoded-password",
+      "languages": [
+        "python"
+      ],
+      "severity": "WARNING",
+      "message": "A fixed password is hashed in the source code.",
+      "pattern-either": [
+        {
+          "pattern": "hashlib.$F(\"...\".encode(...))"
+        },
+        {
+          "pattern": "hashlib.$F(b\"...\")"
+        },
+        {
+          "pattern": "werkzeug.security.generate_password_hash(\"...\", ...)"
+        }
+      ]
+    },
+    {
+      "id": "python-secret-exposed",
+      "languages": [
+        "python"
+      ],
+      "severity": "ERROR",
+      "message": "A web page or route returns a secret to the user.",
+      "patterns": [
+        {
+          "pattern-inside": "@$APP.route(...)\ndef $FUNC(...):\n    ...\n"
+        },
+        {
+          "pattern-either": [
+            {
+              "pattern": "return {..., $K: $VALUE, ...}"
+            },
+            {
+              "pattern": "return flask.jsonify(..., $K=$VALUE, ...)"
+            },
+            {
+              "pattern": "return flask.jsonify({..., $K: $VALUE, ...})"
+            },
+            {
+              "pattern": "return flask.render_template_string(..., $K=$VALUE, ...)"
+            },
+            {
+              "pattern": "return flask.render_template(..., $K=$VALUE, ...)"
+            }
+          ]
+        },
+        {
+          "metavariable-regex": {
+            "metavariable": "$VALUE",
+            "regex": "(?i)^[\\w.]*(secret(_?key)?|passw(or)?d|api_?key)$"
+          }
+        }
+      ]
     }
   ]
 }

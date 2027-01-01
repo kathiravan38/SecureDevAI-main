@@ -23,6 +23,9 @@ OLLAMA_URL = "http://localhost:11434/api/generate"
 OSV = ROOT / "Tools" / "osv-scanner_windows_amd64.exe"
 GITLEAKS = ROOT / "Tools" / "gitleaks.exe"
 
+# Gitleaks' own rules plus the project's rule for simple passwords and keys
+GITLEAKS_CONFIG = ROOT / "rules" / "gitleaks.toml"
+
 # Local OSV vulnerability database
 OSV_DB_DIR = ROOT / "osv-databases"
 
@@ -232,6 +235,8 @@ def collect_evidence(target: Path) -> list[dict]:
                     str(target),
                     "--no-banner",
                     "--redact",
+                    "--config",
+                    str(GITLEAKS_CONFIG),
                     "--report-format",
                     "json",
                     "--report-path",
@@ -524,6 +529,14 @@ def correlate_secret_findings(
     return correlated
 
 
+def drop_repeats(findings: list[dict], *fields: str) -> list[dict]:
+    """Keep one finding per place; one line can match a rule more than once."""
+    kept = {}
+    for finding in findings:
+        kept.setdefault(tuple(finding.get(f) for f in fields), finding)
+    return list(kept.values())
+
+
 def process_evidence(
     scanner_results: list[dict],
     target: Path,
@@ -546,11 +559,21 @@ def process_evidence(
 
     if scanner_files.get("Gitleaks"):
         gitleaks_data = load_json(Path(scanner_files["Gitleaks"]))
-        gitleaks_findings = make_gitleaks_findings(gitleaks_data)
+        # Gitleaks' own rules come first because they name the kind of secret.
+        gitleaks_findings = drop_repeats(
+            sorted(
+                make_gitleaks_findings(gitleaks_data),
+                key=lambda f: str(f["rule_id"]).startswith("securedev-"),
+            ),
+            "file", "start_line",
+        )
 
     if scanner_files.get("Semgrep"):
         semgrep_data = load_json(Path(scanner_files["Semgrep"]))
-        semgrep_findings = make_semgrep_findings(semgrep_data)
+        semgrep_findings = drop_repeats(
+            make_semgrep_findings(semgrep_data),
+            "file", "start_line", "rule_id",
+        )
 
     all_findings = (
         osv_findings + gitleaks_findings + semgrep_findings

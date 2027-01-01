@@ -1,0 +1,20 @@
+# Gitleaks' own rules, plus one for simple passwords and keys such as
+# DB_PASSWORD = "password123", which the built-in rules skip because the
+# value does not look random.
+[extend]
+useDefault = true
+
+[[rules]]
+id = "securedev-hardcoded-secret"
+description = "A password, key or secret is written in the source code."
+regex = '''(?i)\b[\w.-]*(?:secret|passw(?:or)?d|pwd|passphrase|api_?key|token)(?:_?(?:access_?)?key)?(?:_?id)?_?\d*["']?\s*(?::\s*\w+\s*)?[:=]\s*["']([^"'\s]{6,})["']'''
+secretGroup = 1
+keywords = ["secret", "passw", "pwd", "passphrase", "apikey", "api_key", "token"]
+
+[[rules.allowlists]]
+description = "Names, placeholders and web addresses, not real values"
+regexes = [
+  '''(?i)^(?:your|enter|new|old|current|confirm|user|my)?[_-]?(?:password|passwd|secret|api[_-]?key|token|passphrase)[:.…]*$''',
+  '''^(?:https?://|/|\$\{|\{\{|%\(|<)''',
+  '''(?i)redacted''',
+]

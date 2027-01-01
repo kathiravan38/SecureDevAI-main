@@ -17,6 +17,839 @@
       "severity": "ERROR",
       "message": "SHA-1 is not suitable for security-sensitive hashing.",
       "pattern": "MessageDigest.getInstance(\"SHA-1\")"
+    },
+    {
+      "id": "java-sql-injection",
+      "languages": [
+        "java"
+      ],
+      "severity": "ERROR",
+      "message": "SQL injection: user input is joined into an SQL query.",
+      "mode": "taint",
+      "pattern-sources": [
+        {
+          "pattern": "(HttpServletRequest $REQ).getParameter(...)"
+        },
+        {
+          "pattern": "(HttpServletRequest $REQ).getParameterValues(...)"
+        },
+        {
+          "pattern": "(HttpServletRequest $REQ).getHeader(...)"
+        },
+        {
+          "pattern": "(HttpServletRequest $REQ).getQueryString(...)"
+        },
+        {
+          "pattern": "(HttpServletRequest $REQ).getPathInfo(...)"
+        },
+        {
+          "pattern": "(HttpServletRequest $REQ).getCookies(...)"
+        },
+        {
+          "pattern": "(HttpServletRequest $REQ).getReader(...)"
+        },
+        {
+          "pattern": "(HttpServletRequest $REQ).getInputStream(...)"
+        },
+        {
+          "patterns": [
+            {
+              "pattern-either": [
+                {
+                  "pattern-inside": "$RET $FUNC(..., @RequestParam String $PARAM, ...) { ... }"
+                },
+                {
+                  "pattern-inside": "$RET $FUNC(..., @RequestParam(...) String $PARAM, ...) { ... }"
+                },
+                {
+                  "pattern-inside": "$RET $FUNC(..., @PathVariable String $PARAM, ...) { ... }"
+                },
+                {
+                  "pattern-inside": "$RET $FUNC(..., @PathVariable(...) String $PARAM, ...) { ... }"
+                },
+                {
+                  "pattern-inside": "$RET $FUNC(..., @RequestBody String $PARAM, ...) { ... }"
+                },
+                {
+                  "pattern-inside": "$RET $FUNC(..., @RequestBody(...) String $PARAM, ...) { ... }"
+                },
+                {
+                  "pattern-inside": "$RET $FUNC(..., @RequestHeader String $PARAM, ...) { ... }"
+                },
+                {
+                  "pattern-inside": "$RET $FUNC(..., @RequestHeader(...) String $PARAM, ...) { ... }"
+                }
+              ]
+            },
+            {
+              "pattern": "$PARAM"
+            }
+          ]
+        },
+        {
+          "pattern": "(Scanner $IN).nextLine()"
+        },
+        {
+          "pattern": "(Scanner $IN).next()"
+        },
+        {
+          "patterns": [
+            {
+              "pattern-inside": "public static void main(String[] $ARGS) { ... }"
+            },
+            {
+              "pattern": "$ARGS"
+            }
+          ]
+        }
+      ],
+      "pattern-propagators": [
+        {
+          "pattern": "$TEXT.append($PART)",
+          "from": "$PART",
+          "to": "$TEXT"
+        }
+      ],
+      "pattern-sanitizers": [
+        {
+          "pattern": "Integer.parseInt(...)"
+        },
+        {
+          "pattern": "Integer.valueOf(...)"
+        },
+        {
+          "pattern": "Long.parseLong(...)"
+        },
+        {
+          "pattern": "Long.valueOf(...)"
+        },
+        {
+          "pattern": "Double.parseDouble(...)"
+        },
+        {
+          "pattern": "UUID.fromString(...)"
+        }
+      ],
+      "pattern-sinks": [
+        {
+          "patterns": [
+            {
+              "pattern-either": [
+                {
+                  "pattern": "$DB.executeQuery($ARG, ...)"
+                },
+                {
+                  "pattern": "$DB.executeUpdate($ARG, ...)"
+                },
+                {
+                  "pattern": "$DB.executeLargeUpdate($ARG, ...)"
+                },
+                {
+                  "pattern": "$DB.prepareStatement($ARG, ...)"
+                },
+                {
+                  "pattern": "$DB.prepareCall($ARG, ...)"
+                },
+                {
+                  "pattern": "$DB.addBatch($ARG, ...)"
+                },
+                {
+                  "pattern": "$DB.createNativeQuery($ARG, ...)"
+                },
+                {
+                  "pattern": "$DB.createQuery($ARG, ...)"
+                },
+                {
+                  "pattern": "(Statement $DB).execute($ARG, ...)"
+                },
+                {
+                  "pattern": "$CON.createStatement(...).execute($ARG, ...)"
+                },
+                {
+                  "pattern": "(JdbcTemplate $DB).query($ARG, ...)"
+                },
+                {
+                  "pattern": "(JdbcTemplate $DB).queryForObject($ARG, ...)"
+                },
+                {
+                  "pattern": "(JdbcTemplate $DB).queryForList($ARG, ...)"
+                },
+                {
+                  "pattern": "(JdbcTemplate $DB).queryForMap($ARG, ...)"
+                },
+                {
+                  "pattern": "(JdbcTemplate $DB).queryForRowSet($ARG, ...)"
+                },
+                {
+                  "pattern": "(JdbcTemplate $DB).update($ARG, ...)"
+                },
+                {
+                  "pattern": "(JdbcTemplate $DB).execute($ARG, ...)"
+                }
+              ]
+            },
+            {
+              "focus-metavariable": "$ARG"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "java-command-injection",
+      "languages": [
+        "java"
+      ],
+      "severity": "ERROR",
+      "message": "Command injection: user input is used in a system command.",
+      "mode": "taint",
+      "pattern-sources": [
+        {
+          "pattern": "(HttpServletRequest $REQ).getParameter(...)"
+        },
+        {
+          "pattern": "(HttpServletRequest $REQ).getParameterValues(...)"
+        },
+        {
+          "pattern": "(HttpServletRequest $REQ).getHeader(...)"
+        },
+        {
+          "pattern": "(HttpServletRequest $REQ).getQueryString(...)"
+        },
+        {
+          "pattern": "(HttpServletRequest $REQ).getPathInfo(...)"
+        },
+        {
+          "pattern": "(HttpServletRequest $REQ).getCookies(...)"
+        },
+        {
+          "pattern": "(HttpServletRequest $REQ).getReader(...)"
+        },
+        {
+          "pattern": "(HttpServletRequest $REQ).getInputStream(...)"
+        },
+        {
+          "patterns": [
+            {
+              "pattern-either": [
+                {
+                  "pattern-inside": "$RET $FUNC(..., @RequestParam String $PARAM, ...) { ... }"
+                },
+                {
+                  "pattern-inside": "$RET $FUNC(..., @RequestParam(...) String $PARAM, ...) { ... }"
+                },
+                {
+                  "pattern-inside": "$RET $FUNC(..., @PathVariable String $PARAM, ...) { ... }"
+                },
+                {
+                  "pattern-inside": "$RET $FUNC(..., @PathVariable(...) String $PARAM, ...) { ... }"
+                },
+                {
+                  "pattern-inside": "$RET $FUNC(..., @RequestBody String $PARAM, ...) { ... }"
+                },
+                {
+                  "pattern-inside": "$RET $FUNC(..., @RequestBody(...) String $PARAM, ...) { ... }"
+                },
+                {
+                  "pattern-inside": "$RET $FUNC(..., @RequestHeader String $PARAM, ...) { ... }"
+                },
+                {
+                  "pattern-inside": "$RET $FUNC(..., @RequestHeader(...) String $PARAM, ...) { ... }"
+                }
+              ]
+            },
+            {
+              "pattern": "$PARAM"
+            }
+          ]
+        },
+        {
+          "pattern": "(Scanner $IN).nextLine()"
+        },
+        {
+          "pattern": "(Scanner $IN).next()"
+        },
+        {
+          "patterns": [
+            {
+              "pattern-inside": "public static void main(String[] $ARGS) { ... }"
+            },
+            {
+              "pattern": "$ARGS"
+            }
+          ]
+        }
+      ],
+      "pattern-propagators": [
+        {
+          "pattern": "$TEXT.append($PART)",
+          "from": "$PART",
+          "to": "$TEXT"
+        }
+      ],
+      "pattern-sanitizers": [
+        {
+          "pattern": "Integer.parseInt(...)"
+        },
+        {
+          "pattern": "Integer.valueOf(...)"
+        },
+        {
+          "pattern": "Long.parseLong(...)"
+        },
+        {
+          "pattern": "Long.valueOf(...)"
+        },
+        {
+          "pattern": "Double.parseDouble(...)"
+        },
+        {
+          "pattern": "UUID.fromString(...)"
+        }
+      ],
+      "pattern-sinks": [
+        {
+          "patterns": [
+            {
+              "pattern-either": [
+                {
+                  "pattern": "Runtime.getRuntime().exec($ARG, ...)"
+                },
+                {
+                  "pattern": "(Runtime $RT).exec($ARG, ...)"
+                },
+                {
+                  "pattern": "new ProcessBuilder($ARG)"
+                }
+              ]
+            },
+            {
+              "pattern-not": "$RT.exec(new String[]{...}, ...)"
+            },
+            {
+              "pattern-not": "new ProcessBuilder(Arrays.asList(...))"
+            },
+            {
+              "pattern-not": "new ProcessBuilder(List.of(...))"
+            },
+            {
+              "pattern-not": "new ProcessBuilder(new String[]{...})"
+            },
+            {
+              "focus-metavariable": "$ARG"
+            }
+          ]
+        },
+        {
+          "patterns": [
+            {
+              "pattern-either": [
+                {
+                  "pattern": "new ProcessBuilder(\"$SHELL\", ..., $ARG)"
+                },
+                {
+                  "pattern": "new String[]{\"$SHELL\", ..., $ARG}"
+                },
+                {
+                  "pattern": "Arrays.asList(\"$SHELL\", ..., $ARG)"
+                },
+                {
+                  "pattern": "List.of(\"$SHELL\", ..., $ARG)"
+                }
+              ]
+            },
+            {
+              "metavariable-regex": {
+                "metavariable": "$SHELL",
+                "regex": "(?i)^(.*[/\\\\])?(sh|bash|cmd|cmd\\.exe|powershell|powershell\\.exe)$"
+              }
+            },
+            {
+              "focus-metavariable": "$ARG"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "java-code-injection",
+      "languages": [
+        "java"
+      ],
+      "severity": "ERROR",
+      "message": "Code injection: user input is run as code.",
+      "mode": "taint",
+      "pattern-sources": [
+        {
+          "pattern": "(HttpServletRequest $REQ).getParameter(...)"
+        },
+        {
+          "pattern": "(HttpServletRequest $REQ).getParameterValues(...)"
+        },
+        {
+          "pattern": "(HttpServletRequest $REQ).getHeader(...)"
+        },
+        {
+          "pattern": "(HttpServletRequest $REQ).getQueryString(...)"
+        },
+        {
+          "pattern": "(HttpServletRequest $REQ).getPathInfo(...)"
+        },
+        {
+          "pattern": "(HttpServletRequest $REQ).getCookies(...)"
+        },
+        {
+          "pattern": "(HttpServletRequest $REQ).getReader(...)"
+        },
+        {
+          "pattern": "(HttpServletRequest $REQ).getInputStream(...)"
+        },
+        {
+          "patterns": [
+            {
+              "pattern-either": [
+                {
+                  "pattern-inside": "$RET $FUNC(..., @RequestParam String $PARAM, ...) { ... }"
+                },
+                {
+                  "pattern-inside": "$RET $FUNC(..., @RequestParam(...) String $PARAM, ...) { ... }"
+                },
+                {
+                  "pattern-inside": "$RET $FUNC(..., @PathVariable String $PARAM, ...) { ... }"
+                },
+                {
+                  "pattern-inside": "$RET $FUNC(..., @PathVariable(...) String $PARAM, ...) { ... }"
+                },
+                {
+                  "pattern-inside": "$RET $FUNC(..., @RequestBody String $PARAM, ...) { ... }"
+                },
+                {
+                  "pattern-inside": "$RET $FUNC(..., @RequestBody(...) String $PARAM, ...) { ... }"
+                },
+                {
+                  "pattern-inside": "$RET $FUNC(..., @RequestHeader String $PARAM, ...) { ... }"
+                },
+                {
+                  "pattern-inside": "$RET $FUNC(..., @RequestHeader(...) String $PARAM, ...) { ... }"
+                }
+              ]
+            },
+            {
+              "pattern": "$PARAM"
+            }
+          ]
+        },
+        {
+          "pattern": "(Scanner $IN).nextLine()"
+        },
+        {
+          "pattern": "(Scanner $IN).next()"
+        },
+        {
+          "patterns": [
+            {
+              "pattern-inside": "public static void main(String[] $ARGS) { ... }"
+            },
+            {
+              "pattern": "$ARGS"
+            }
+          ]
+        }
+      ],
+      "pattern-propagators": [
+        {
+          "pattern": "$TEXT.append($PART)",
+          "from": "$PART",
+          "to": "$TEXT"
+        }
+      ],
+      "pattern-sanitizers": [
+        {
+          "pattern": "Integer.parseInt(...)"
+        },
+        {
+          "pattern": "Integer.valueOf(...)"
+        },
+        {
+          "pattern": "Long.parseLong(...)"
+        },
+        {
+          "pattern": "Long.valueOf(...)"
+        },
+        {
+          "pattern": "Double.parseDouble(...)"
+        },
+        {
+          "pattern": "UUID.fromString(...)"
+        }
+      ],
+      "pattern-sinks": [
+        {
+          "patterns": [
+            {
+              "pattern-either": [
+                {
+                  "pattern": "(ScriptEngine $E).eval($ARG, ...)"
+                },
+                {
+                  "pattern": "(ExpressionParser $E).parseExpression($ARG, ...)"
+                },
+                {
+                  "pattern": "(SpelExpressionParser $E).parseExpression($ARG, ...)"
+                },
+                {
+                  "pattern": "new SpelExpressionParser(...).parseExpression($ARG, ...)"
+                },
+                {
+                  "pattern": "(GroovyShell $E).evaluate($ARG, ...)"
+                },
+                {
+                  "pattern": "new GroovyShell(...).evaluate($ARG, ...)"
+                }
+              ]
+            },
+            {
+              "focus-metavariable": "$ARG"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "java-path-traversal",
+      "languages": [
+        "java"
+      ],
+      "severity": "ERROR",
+      "message": "Path traversal: user input chooses which file is opened.",
+      "mode": "taint",
+      "pattern-sources": [
+        {
+          "pattern": "(HttpServletRequest $REQ).getParameter(...)"
+        },
+        {
+          "pattern": "(HttpServletRequest $REQ).getParameterValues(...)"
+        },
+        {
+          "pattern": "(HttpServletRequest $REQ).getHeader(...)"
+        },
+        {
+          "pattern": "(HttpServletRequest $REQ).getQueryString(...)"
+        },
+        {
+          "pattern": "(HttpServletRequest $REQ).getPathInfo(...)"
+        },
+        {
+          "pattern": "(HttpServletRequest $REQ).getCookies(...)"
+        },
+        {
+          "pattern": "(HttpServletRequest $REQ).getReader(...)"
+        },
+        {
+          "pattern": "(HttpServletRequest $REQ).getInputStream(...)"
+        },
+        {
+          "patterns": [
+            {
+              "pattern-either": [
+                {
+                  "pattern-inside": "$RET $FUNC(..., @RequestParam String $PARAM, ...) { ... }"
+                },
+                {
+                  "pattern-inside": "$RET $FUNC(..., @RequestParam(...) String $PARAM, ...) { ... }"
+                },
+                {
+                  "pattern-inside": "$RET $FUNC(..., @PathVariable String $PARAM, ...) { ... }"
+                },
+                {
+                  "pattern-inside": "$RET $FUNC(..., @PathVariable(...) String $PARAM, ...) { ... }"
+                },
+                {
+                  "pattern-inside": "$RET $FUNC(..., @RequestBody String $PARAM, ...) { ... }"
+                },
+                {
+                  "pattern-inside": "$RET $FUNC(..., @RequestBody(...) String $PARAM, ...) { ... }"
+                },
+                {
+                  "pattern-inside": "$RET $FUNC(..., @RequestHeader String $PARAM, ...) { ... }"
+                },
+                {
+                  "pattern-inside": "$RET $FUNC(..., @RequestHeader(...) String $PARAM, ...) { ... }"
+                }
+              ]
+            },
+            {
+              "pattern": "$PARAM"
+            }
+          ]
+        }
+      ],
+      "pattern-propagators": [
+        {
+          "pattern": "$TEXT.append($PART)",
+          "from": "$PART",
+          "to": "$TEXT"
+        }
+      ],
+      "pattern-sanitizers": [
+        {
+          "pattern": "Integer.parseInt(...)"
+        },
+        {
+          "pattern": "Integer.valueOf(...)"
+        },
+        {
+          "pattern": "Long.parseLong(...)"
+        },
+        {
+          "pattern": "Long.valueOf(...)"
+        },
+        {
+          "pattern": "Double.parseDouble(...)"
+        },
+        {
+          "pattern": "UUID.fromString(...)"
+        },
+        {
+          "pattern": "FilenameUtils.getName(...)"
+        },
+        {
+          "pattern": "$FILE.getFileName()"
+        }
+      ],
+      "pattern-sinks": [
+        {
+          "patterns": [
+            {
+              "pattern-either": [
+                {
+                  "pattern": "new FileInputStream($ARG)"
+                },
+                {
+                  "pattern": "new FileReader($ARG, ...)"
+                },
+                {
+                  "pattern": "new FileOutputStream($ARG, ...)"
+                },
+                {
+                  "pattern": "new FileWriter($ARG, ...)"
+                },
+                {
+                  "pattern": "new RandomAccessFile($ARG, ...)"
+                },
+                {
+                  "pattern": "new FileSystemResource($ARG)"
+                },
+                {
+                  "pattern": "Files.$DO($ARG, ...)"
+                },
+                {
+                  "pattern": "(File $ARG).delete()"
+                }
+              ]
+            },
+            {
+              "pattern-not-inside": "if (!$CHECKED.startsWith(...)) { ... }\n..."
+            },
+            {
+              "focus-metavariable": "$ARG"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "java-xss",
+      "languages": [
+        "java"
+      ],
+      "severity": "ERROR",
+      "message": "Cross-site scripting (XSS): data is put into HTML without escaping.",
+      "mode": "taint",
+      "pattern-sources": [
+        {
+          "pattern": "(HttpServletRequest $REQ).getParameter(...)"
+        },
+        {
+          "pattern": "(HttpServletRequest $REQ).getParameterValues(...)"
+        },
+        {
+          "pattern": "(HttpServletRequest $REQ).getHeader(...)"
+        },
+        {
+          "pattern": "(HttpServletRequest $REQ).getQueryString(...)"
+        },
+        {
+          "pattern": "(HttpServletRequest $REQ).getPathInfo(...)"
+        },
+        {
+          "pattern": "(HttpServletRequest $REQ).getCookies(...)"
+        },
+        {
+          "pattern": "(HttpServletRequest $REQ).getReader(...)"
+        },
+        {
+          "pattern": "(HttpServletRequest $REQ).getInputStream(...)"
+        },
+        {
+          "patterns": [
+            {
+              "pattern-either": [
+                {
+                  "pattern-inside": "$RET $FUNC(..., @RequestParam String $PARAM, ...) { ... }"
+                },
+                {
+                  "pattern-inside": "$RET $FUNC(..., @RequestParam(...) String $PARAM, ...) { ... }"
+                },
+                {
+                  "pattern-inside": "$RET $FUNC(..., @PathVariable String $PARAM, ...) { ... }"
+                },
+                {
+                  "pattern-inside": "$RET $FUNC(..., @PathVariable(...) String $PARAM, ...) { ... }"
+                },
+                {
+                  "pattern-inside": "$RET $FUNC(..., @RequestBody String $PARAM, ...) { ... }"
+                },
+                {
+                  "pattern-inside": "$RET $FUNC(..., @RequestBody(...) String $PARAM, ...) { ... }"
+                },
+                {
+                  "pattern-inside": "$RET $FUNC(..., @RequestHeader String $PARAM, ...) { ... }"
+                },
+                {
+                  "pattern-inside": "$RET $FUNC(..., @RequestHeader(...) String $PARAM, ...) { ... }"
+                }
+              ]
+            },
+            {
+              "pattern": "$PARAM"
+            }
+          ]
+        },
+        {
+          "pattern": "(ResultSet $ROWS).getString(...)"
+        }
+      ],
+      "pattern-propagators": [
+        {
+          "pattern": "$TEXT.append($PART)",
+          "from": "$PART",
+          "to": "$TEXT"
+        }
+      ],
+      "pattern-sanitizers": [
+        {
+          "pattern": "Integer.parseInt(...)"
+        },
+        {
+          "pattern": "Integer.valueOf(...)"
+        },
+        {
+          "pattern": "Long.parseLong(...)"
+        },
+        {
+          "pattern": "Long.valueOf(...)"
+        },
+        {
+          "pattern": "Double.parseDouble(...)"
+        },
+        {
+          "pattern": "UUID.fromString(...)"
+        },
+        {
+          "pattern": "HtmlUtils.htmlEscape(...)"
+        },
+        {
+          "pattern": "Encode.forHtml(...)"
+        },
+        {
+          "pattern": "StringEscapeUtils.escapeHtml4(...)"
+        },
+        {
+          "pattern": "StringEscapeUtils.escapeHtml(...)"
+        },
+        {
+          "pattern": "Jsoup.clean(...)"
+        }
+      ],
+      "pattern-sinks": [
+        {
+          "patterns": [
+            {
+              "pattern-either": [
+                {
+                  "pattern": "(HttpServletResponse $RES).getWriter().$DO($ARG, ...)"
+                },
+                {
+                  "pattern": "(PrintWriter $OUT).$DO($ARG, ...)"
+                }
+              ]
+            },
+            {
+              "focus-metavariable": "$ARG"
+            }
+          ]
+        },
+        {
+          "patterns": [
+            {
+              "pattern-either": [
+                {
+                  "pattern-inside": "return $HTML;"
+                }
+              ]
+            },
+            {
+              "pattern": "$HTML"
+            },
+            {
+              "pattern-either": [
+                {
+                  "pattern": "$A + $B"
+                },
+                {
+                  "pattern": "String.format(...)"
+                }
+              ]
+            },
+            {
+              "metavariable-regex": {
+                "metavariable": "$HTML",
+                "regex": "(?s).*</?[a-zA-Z]"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "java-unsafe-loading",
+      "languages": [
+        "java"
+      ],
+      "severity": "WARNING",
+      "message": "Unsafe data loading: a changed file or message can run code.",
+      "patterns": [
+        {
+          "pattern-either": [
+            {
+              "pattern": "(ObjectInputStream $IN).readObject()"
+            },
+            {
+              "pattern": "new ObjectInputStream(...).readObject()"
+            },
+            {
+              "pattern": "(XMLDecoder $IN).readObject()"
+            },
+            {
+              "pattern": "new XMLDecoder(...).readObject()"
+            }
+          ]
+        },
+        {
+          "pattern-not-inside": "$IN.setObjectInputFilter(...);\n..."
+        }
+      ]
     }
   ]
 }
